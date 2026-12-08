@@ -1,0 +1,839 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Hedgehog Roads</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Layout: full-bleed meadow canvas; chunky wooden signposts float in the top corners, clear of the play area */
+  --grass:#4f7d26;
+  --wood:#b07a43;
+  --wood-hi:#d6a066;
+  --wood-dark:#5a391b;
+  --cream:#fff3d6;
+  --ok:#6fbf3a;
+  --font-display:'Fredoka','Trebuchet MS','Segoe UI',system-ui,sans-serif;
+  color-scheme:light;
+}
+[hidden]{display:none!important}
+html{height:100%;box-sizing:border-box;padding:0}
+body{height:100%;margin:0;overflow:hidden;background:var(--grass);overscroll-behavior:none}
+#stage{position:relative;width:100%;height:100%;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#game{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:crosshair}
+.hud{position:absolute;top:max(12px,env(safe-area-inset-top,0px));display:flex;gap:10px;align-items:flex-start;pointer-events:none}
+.hud.left{left:max(12px,env(safe-area-inset-left,0px))}
+.hud.right{right:max(12px,env(safe-area-inset-right,0px))}
+.wood{
+  background:
+    repeating-linear-gradient(100deg,rgba(90,57,27,0) 0 7px,rgba(90,57,27,.14) 7px 9px),
+    linear-gradient(180deg,var(--wood-hi),var(--wood));
+  border:3px solid var(--wood-dark);
+  box-shadow:0 4px 0 var(--wood-dark),0 8px 14px rgba(20,35,5,.35);
+}
+.plaque{display:flex;align-items:center;gap:6px;height:48px;padding:0 14px 0 8px;border-radius:16px;font-family:var(--font-display);font-weight:600;font-size:28px;line-height:1;color:var(--cream);text-shadow:0 2px 0 var(--wood-dark);font-variant-numeric:tabular-nums;min-width:84px;box-sizing:border-box}
+.plaque svg{width:36px;height:36px;flex:none}
+.btn{pointer-events:auto;width:60px;height:60px;border-radius:50%;display:grid;place-items:center;padding:0;cursor:pointer;transition:transform .12s}
+.btn:active{transform:translateY(3px) scale(.94);box-shadow:0 1px 0 var(--wood-dark),0 3px 6px rgba(20,35,5,.35)}
+.btn:focus-visible{outline:4px solid var(--cream);outline-offset:3px}
+.btn svg{width:34px;height:34px;stroke:var(--cream);fill:none;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 0 var(--wood-dark))}
+.btn.confirm{background:linear-gradient(180deg,#a6e070,var(--ok));animation:nudge .5s ease-in-out infinite alternate}
+@keyframes nudge{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
+@media (max-width:440px){
+  .btn{width:52px;height:52px}
+  .btn svg{width:30px;height:30px}
+  .plaque{height:42px;font-size:23px;min-width:68px;padding:0 10px 0 6px}
+  .plaque svg{width:30px;height:30px}
+  .hud{gap:7px}
+}
+.hud.camera{bottom:max(12px,env(safe-area-inset-bottom,0px));top:auto;right:max(12px,env(safe-area-inset-right,0px));align-items:center}
+.hud.camera .btn{width:44px;height:44px}.hud.camera .btn svg{width:25px;height:25px}
+.btn[aria-pressed="true"]#btnPan{background:linear-gradient(180deg,#a6e070,var(--ok))}
+@media (max-height:500px) and (orientation:landscape){.hud{top:8px;gap:7px}.btn{width:44px;height:44px}.btn svg{width:26px;height:26px}.plaque{height:36px;font-size:21px;min-width:64px}.plaque svg{width:26px;height:26px}.hud.camera{top:auto}}
+@media (prefers-reduced-motion:reduce){.btn.confirm{animation:none}.btn{transition:none}}
+</style>
+
+<div id="stage">
+  <canvas id="game" role="img" aria-label="A meadow. Draw roads with your finger; hedgehogs walk on them and little houses pop up beside them."></canvas>
+
+  <div class="hud left">
+    <div class="plaque wood" title="Hedgehogs">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="34" rx="14" ry="3" fill="rgba(0,0,0,.25)"/><path d="M5 28 L4 21 L8 22 L8 15 L12 17 L14 10 L17 15 L21 8 L23 14 L27 10 L27 16 L31 15 L30 22 Z" fill="#5b3920"/><ellipse cx="18" cy="25" rx="12" ry="8" fill="#8a5a34"/><ellipse cx="29" cy="27" rx="7" ry="5" fill="#ecc99c"/><circle cx="35.5" cy="26.5" r="2" fill="#24150b"/><circle cx="29.5" cy="24" r="1.6" fill="#24150b"/></svg>
+      <span id="hogN">0</span>
+    </div>
+    <div class="plaque wood" title="Houses">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="35" rx="15" ry="3" fill="rgba(0,0,0,.25)"/><rect x="9" y="19" width="22" height="16" rx="3" fill="#f0dfc0" stroke="#5a391b" stroke-width="2"/><path d="M4 22 L20 6 L36 22 Z" fill="#d9a23f" stroke="#5a391b" stroke-width="2" stroke-linejoin="round"/><path d="M16 35 V29 a4 4 0 0 1 8 0 V35 Z" fill="#6b3f1f"/></svg>
+      <span id="houseN">0</span>
+    </div>
+  </div>
+
+  <div class="hud right">
+    <button class="btn wood" id="btnSound" type="button" aria-label="Sound" aria-pressed="true">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 15h6l8-6v22l-8-6H6z"/><path class="on" d="M25 14c2.6 2.4 2.6 9.6 0 12M29.5 10c5 4.6 5 15.4 0 20"/><path class="off" hidden d="M26 15l8 10M34 15l-8 10"/></svg>
+    </button>
+    <button class="btn wood" id="btnUndo" type="button" aria-label="Undo last road">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M14 9 7 16l7 7"/><path d="M8 16h15a8.5 8.5 0 0 1 0 17h-7"/></svg>
+    </button>
+    <button class="btn wood" id="btnClear" type="button" aria-label="New meadow">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><g class="broom"><path d="M29 5 20 20"/><path d="M12 21h14l3 13H9z"/><path d="M14.5 27v6M19 27v6M23.5 27v6"/></g><path class="check" hidden d="M9 21l8 8 15-17"/></svg>
+    </button>
+  </div>
+  <div class="hud camera" aria-label="Meadow camera">
+    <button class="btn wood" id="btnPan" type="button" aria-label="Toggle pan mode" aria-pressed="false" title="Move meadow"><svg viewBox="0 0 40 40"><path d="M20 5v30M5 20h30M15 10l5-5 5 5M15 30l5 5 5-5M10 15l-5 5 5 5M30 15l5 5-5 5"/></svg></button>
+    <button class="btn wood" id="btnMinus" type="button" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 40 40"><path d="M10 20h20"/></svg></button>
+    <button class="btn wood" id="btnPlus" type="button" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 40 40"><path d="M10 20h20M20 10v20"/></svg></button>
+    <button class="btn wood" id="btnHome" type="button" aria-label="Reset camera" title="Reset camera"><svg viewBox="0 0 40 40"><path d="M8 16V8h8M24 8h8v8M32 24v8h-8M16 32H8v-8"/><circle cx="20" cy="20" r="3"/></svg></button>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+/* ---------- Setup ---------- */
+const stage = document.getElementById('stage');
+const cv = document.getElementById('game'), ctx = cv.getContext('2d');
+const bg = document.createElement('canvas'), bgx = bg.getContext('2d');   // grass + planted flowers
+const rl = document.createElement('canvas'), rlx = rl.getContext('2d');   // road network
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const STEP = 4, MAXB = 36, MAXH = 42, SNAP = 32;
+let W = 800, H = 600, DPR = 1, time = 0, nextId = 1;
+let VW = 1, VH = 1, zoom = 1, camX = 0, camY = 0, initialized = false;
+const S = { roads: [], buildings: [], hogs: [], parts: [], flowers: [], userDrew: false };
+
+const R = Math.random, rand = (a, b) => a + (b - a) * R(), pick = a => a[(R() * a.length) | 0];
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function mulberry(a){ return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function easeOutBack(t){ const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); }
+if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h){ this.rect(x, y, w, h); };
+
+/* ---------- Sound (synthesised, starts after first touch) ---------- */
+let AC = null, muted = false;
+function unlockAudio(){
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) { AC = null; } }
+  if (AC && AC.state === 'suspended') AC.resume().catch(() => {});
+}
+function tone(f0, f1, dur, type, vol, delay){
+  if (muted || !AC) return;
+  const t = AC.currentTime + (delay || 0), o = AC.createOscillator(), g = AC.createGain();
+  o.type = type || 'sine';
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol || .1, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + .03);
+}
+const sfx = {
+  pop:    () => { tone(260, 820, .16, 'sine', .16); tone(520, 1240, .1, 'triangle', .05, .04); },
+  squeak: () => { tone(1250, 1850, .07, 'triangle', .1); tone(1450, 2150, .09, 'triangle', .09, .09); },
+  road:   () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .2, 'triangle', .09, i * .08)),
+  boop:   () => tone(520, 360, .12, 'sine', .045),
+  flower: () => tone(880, 1500, .09, 'sine', .07),
+  tick:   () => tone(180 + R() * 90, 120, .035, 'triangle', .035),
+  knock:  () => { tone(210, 140, .06, 'triangle', .14); tone(210, 140, .06, 'triangle', .14, .13); },
+  undo:   () => tone(700, 300, .18, 'sine', .09),
+  clear:  () => [784, 659, 523, 392].forEach((f, i) => tone(f, f * .98, .18, 'triangle', .08, i * .07))
+};
+
+/* ---------- Grass: tileable value-noise mottling + blades, in the spirit of AoE2 HD's meadow ---------- */
+let grassTile = null, grassK = 0;
+function makeGrassTile(k){
+  const T = 384, SZ = Math.round(T * k);
+  const c = document.createElement('canvas'); c.width = c.height = SZ;
+  const g = c.getContext('2d'), img = g.createImageData(SZ, SZ), d = img.data, rng = mulberry(7);
+  const mk = n => { const a = new Float32Array(n * n); for (let i = 0; i < a.length; i++) a[i] = rng(); return { n, a }; };
+  const A = [mk(3), mk(6), mk(12), mk(24), mk(48)], AW = [.36, .26, .18, .12, .08], B = [mk(4), mk(9)];
+  const nz = (o, u, v) => {
+    const n = o.n, fx = u * n, fy = v * n, x0 = fx | 0, y0 = fy | 0, tx = fx - x0, ty = fy - y0;
+    const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty), x1 = (x0 + 1) % n, y1 = (y0 + 1) % n, a = o.a;
+    const p = a[y0 * n + x0], q = a[y0 * n + x1], r = a[y1 * n + x0], s = a[y1 * n + x1];
+    return p + (q - p) * sx + (r - p) * sy + (p - q - r + s) * sx * sy;
+  };
+  for (let y = 0; y < SZ; y++) { const v = y / SZ;
+    for (let x = 0; x < SZ; x++) { const u = x / SZ;
+      let m = 0; for (let i = 0; i < 5; i++) m += AW[i] * nz(A[i], u, v);
+      const h = .6 * nz(B[0], u, v) + .4 * nz(B[1], u, v);
+      const t = clamp((m - .25) / .5, 0, 1), yl = Math.max(0, h - .56) * 1.7, gr = (rng() - .5) * 14;
+      const i4 = (y * SZ + x) * 4;
+      d[i4]     = 60 + t * 50 + yl * 46 + gr;
+      d[i4 + 1] = 98 + t * 56 + yl * 14 + gr;
+      d[i4 + 2] = 26 + t * 18 - yl * 8 + gr * .5;
+      d[i4 + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  g.scale(k, k);
+  const wrapAt = (x, y, m, fn) => { const xs = [x], ys = [y];
+    if (x < m) xs.push(x + T); if (x > T - m) xs.push(x - T); if (y < m) ys.push(y + T); if (y > T - m) ys.push(y - T);
+    for (const a of xs) for (const b of ys) fn(a, b); };
+  // soft dark clumps and sunny patches
+  for (let i = 0; i < 90; i++) { const x = rng() * T, y = rng() * T, r = 5 + rng() * 12, dark = rng() < .6;
+    wrapAt(x, y, r, (a, b) => { const gr = g.createRadialGradient(a, b, 0, a, b, r);
+      gr.addColorStop(0, dark ? 'rgba(28,58,10,.22)' : 'rgba(170,190,80,.14)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(a - r, b - r, r * 2, r * 2); }); }
+  // blades
+  for (let i = 0; i < 7500; i++) {
+    const x = rng() * T, y = rng() * T, L = 2 + rng() * 5, a = -Math.PI / 2 + (rng() - .5) * 1.1, light = rng() < .5;
+    g.strokeStyle = light ? `rgba(150,192,72,${.22 + rng() * .3})` : `rgba(28,58,10,${.2 + rng() * .3})`;
+    g.lineWidth = .6 + rng() * .7;
+    const ex = Math.cos(a) * L, ey = Math.sin(a) * L;
+    wrapAt(x, y, 8, (px, py) => { g.beginPath(); g.moveTo(px, py); g.lineTo(px + ex, py + ey); g.stroke(); });
+  }
+  // tiny wildflowers and soil specks
+  const fc = ['rgba(255,255,240,.85)', 'rgba(255,226,90,.85)', 'rgba(200,170,255,.75)'];
+  for (let i = 0; i < 26; i++) { const x = rng() * T, y = rng() * T, col = fc[(rng() * 3) | 0], k2 = 1 + ((rng() * 3) | 0);
+    for (let j = 0; j < k2; j++) { const px = x + (rng() - .5) * 6, py = y + (rng() - .5) * 6;
+      wrapAt(px, py, 3, (a, b) => { g.fillStyle = col; g.beginPath(); g.arc(a, b, .9, 0, 7); g.fill(); }); } }
+  for (let i = 0; i < 40; i++) { const x = rng() * T, y = rng() * T;
+    wrapAt(x, y, 3, (a, b) => { g.fillStyle = 'rgba(110,80,40,.3)'; g.beginPath(); g.ellipse(a, b, 1.4, .9, 0, 0, 7); g.fill(); }); }
+  return c;
+}
+function drawFlower(g, f, s){
+  if (s <= 0) return;
+  g.save(); g.translate(f.x, f.y); g.rotate(f.r); g.scale(s * 1.5, s * 1.5);
+  g.fillStyle = 'rgba(20,40,5,.25)'; g.beginPath(); g.ellipse(1, 2.5, 7.5, 4, 0, 0, 7); g.fill();
+  g.fillStyle = '#4e8f2a';
+  g.beginPath(); g.ellipse(-5.5, 3, 4, 1.8, -.5, 0, 7); g.fill();
+  g.beginPath(); g.ellipse(5.5, 3, 4, 1.8, .5, 0, 7); g.fill();
+  g.fillStyle = f.c;
+  for (let i = 0; i < 5; i++) { const a = i * 1.2566; g.beginPath(); g.arc(Math.cos(a) * 3.4, Math.sin(a) * 3.4, 3, 0, 7); g.fill(); }
+  g.fillStyle = f.mid; g.beginPath(); g.arc(0, 0, 2.1, 0, 7); g.fill();
+  g.restore();
+}
+function paintBg(){
+  bgx.setTransform(1, 0, 0, 1, 0, 0);
+  bgx.fillStyle = bgx.createPattern(grassTile, 'repeat');
+  bgx.fillRect(0, 0, bg.width, bg.height);
+  bgx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  for (const f of S.flowers) if (f.baked) drawFlower(bgx, f, 1);
+}
+
+/* ---------- Roads: freehand stroke -> smoothed control points -> centripetal Catmull-Rom -> evenly spaced samples ---------- */
+function lerpT(a, b, ta, tb, t){ const u = (t - ta) / (tb - ta); return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }; }
+function spline(c, per){
+  const n = c.length; if (n < 3) return c.map(p => ({ x: p.x, y: p.y }));
+  const P = [{ x: 2 * c[0].x - c[1].x, y: 2 * c[0].y - c[1].y }, ...c, { x: 2 * c[n - 1].x - c[n - 2].x, y: 2 * c[n - 1].y - c[n - 2].y }];
+  const out = [];
+  for (let i = 1; i < P.length - 2; i++) {
+    const p0 = P[i - 1], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2];
+    const t1 = Math.sqrt(dist(p0, p1)) + 1e-3, t2 = t1 + Math.sqrt(dist(p1, p2)) + 1e-3, t3 = t2 + Math.sqrt(dist(p2, p3)) + 1e-3;
+    for (let j = 0; j < per; j++) {
+      const t = t1 + (t2 - t1) * j / per;
+      const A1 = lerpT(p0, p1, 0, t1, t), A2 = lerpT(p1, p2, t1, t2, t), A3 = lerpT(p2, p3, t2, t3, t);
+      const B1 = lerpT(A1, A2, 0, t2, t), B2 = lerpT(A2, A3, t1, t3, t);
+      out.push(lerpT(B1, B2, t1, t2, t));
+    }
+  }
+  out.push({ x: c[n - 1].x, y: c[n - 1].y });
+  return out;
+}
+function resample(pts, step){
+  const out = [{ x: pts[0].x, y: pts[0].y }]; let acc = 0;
+  for (let i = 1; i < pts.length; i++) {
+    let ax = pts[i - 1].x, ay = pts[i - 1].y; const bx = pts[i].x, by = pts[i].y; let seg = Math.hypot(bx - ax, by - ay);
+    while (seg > 0 && acc + seg >= step) { const t = (step - acc) / seg; ax += (bx - ax) * t; ay += (by - ay) * t; out.push({ x: ax, y: ay }); seg = Math.hypot(bx - ax, by - ay); acc = 0; }
+    acc += seg;
+  }
+  const L = pts[pts.length - 1], o = out[out.length - 1];
+  if (out.length > 1 && Math.hypot(L.x - o.x, L.y - o.y) < step * .35) out[out.length - 1] = { x: L.x, y: L.y };
+  else out.push({ x: L.x, y: L.y });
+  return out;
+}
+function smoothCtrl(c, it){
+  for (let k = 0; k < it; k++) { const o = c.map(p => ({ x: p.x, y: p.y }));
+    for (let i = 1; i < c.length - 1; i++) { o[i].x = c[i].x * .5 + (c[i - 1].x + c[i + 1].x) * .25; o[i].y = c[i].y * .5 + (c[i - 1].y + c[i + 1].y) * .25; }
+    c = o; }
+  return c;
+}
+function buildRoad(ctrl){
+  const pts = resample(spline(ctrl, 10), STEP), n = pts.length, cum = new Float32Array(n);
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (let i = 0; i < n; i++) {
+    if (i) cum[i] = cum[i - 1] + dist(pts[i - 1], pts[i]);
+    const a = pts[Math.max(0, i - 2)], b = pts[Math.min(n - 1, i + 2)];
+    const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1, p = pts[i];
+    p.tx = dx / l; p.ty = dy / l; p.nx = -dy / l; p.ny = dx / l;
+    x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+  }
+  return { id: nextId++, ctrl, pts, cum, len: cum[n - 1], links: [], doors: [], seed: (R() * 1e9) | 0, bb: { x0, y0, x1, y1 } };
+}
+function roadAt(r, s){
+  s = clamp(s, 0, r.len); const n = r.pts.length;
+  if (n < 2) { const p = r.pts[0]; return { x: p.x, y: p.y, tx: 1, ty: 0, nx: 0, ny: 1 }; }
+  let i = Math.min(n - 2, Math.floor(s / STEP));
+  while (i > 0 && r.cum[i] > s) i--;
+  while (i < n - 2 && r.cum[i + 1] < s) i++;
+  const a = r.pts[i], b = r.pts[i + 1], t = clamp((s - r.cum[i]) / ((r.cum[i + 1] - r.cum[i]) || 1), 0, 1);
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, tx: a.tx + (b.tx - a.tx) * t, ty: a.ty + (b.ty - a.ty) * t, nx: a.nx + (b.nx - a.nx) * t, ny: a.ny + (b.ny - a.ny) * t };
+}
+function nearestRoad(p, maxD, skip){
+  let best = null, bd = maxD;
+  for (const r of S.roads) {
+    if (r === skip) continue; const b = r.bb;
+    if (p.x < b.x0 - maxD || p.x > b.x1 + maxD || p.y < b.y0 - maxD || p.y > b.y1 + maxD) continue;
+    const P = r.pts;
+    for (let i = 0; i < P.length; i++) { const d = Math.hypot(P[i].x - p.x, P[i].y - p.y); if (d < bd) { bd = d; best = { road: r, s: r.cum[i], x: P[i].x, y: P[i].y, d }; } }
+  }
+  return best;
+}
+function link(ra, sa, rb, sb){ ra.links.push({ s: sa, road: rb, os: sb }); rb.links.push({ s: sb, road: ra, os: sa }); }
+function findCrossings(road){
+  const P = road.pts, n = P.length, edge = Math.ceil(28 / STEP);
+  const scan = (other, selfMode) => {
+    const Q = other.pts, b = other.bb;
+    for (let i = edge; i < n - edge; i++) {
+      const p = P[i]; if (p.x < b.x0 - 8 || p.x > b.x1 + 8 || p.y < b.y0 - 8 || p.y > b.y1 + 8) continue;
+      let bj = -1, bd = 6;
+      for (let j = selfMode ? i + 45 : 0; j < Q.length; j++) { const d = Math.hypot(Q[j].x - p.x, Q[j].y - p.y); if (d < bd) { bd = d; bj = j; } }
+      if (bj < 0) continue;
+      let bi = i;
+      for (let k = i + 1; k < Math.min(n - edge, i + 6); k++) { const d = Math.hypot(Q[bj].x - P[k].x, Q[bj].y - P[k].y); if (d < bd) { bd = d; bi = k; } }
+      link(road, road.cum[bi], other, other.cum[bj]);
+      i = bi + 12;
+    }
+  };
+  for (const r of S.roads) scan(r, false);
+  scan(road, true);
+}
+function addRoad(ctrl, instant){
+  const road = buildRoad(ctrl); if (road.len < STEP * 3) return null;
+  const a = road.pts[0], z = road.pts[road.pts.length - 1];
+  const s0 = nearestRoad(a, 3), s1 = nearestRoad(z, 3);
+  if (s0) link(road, 0, s0.road, s0.s);
+  if (s1) link(road, road.len, s1.road, s1.s);
+  if (dist(a, z) < 3 && road.len > 100) link(road, road.len, road, 0);   // closed loop
+  findCrossings(road);
+  S.roads.push(road);
+  planBuildings(road, instant);
+  drawRoads();
+  return road;
+}
+
+/* Settlers-style dirt paths: all roads share each paint pass, so junctions melt together */
+function strokeLine(g, p){
+  g.beginPath(); g.moveTo(p[0].x, p[0].y);
+  for (let i = 1; i < p.length; i++) g.lineTo(p[i].x, p[i].y);
+  if (p.length === 1) g.lineTo(p[0].x + .1, p[0].y);
+  g.stroke();
+}
+function drawRoads(){
+  const g = rlx;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, rl.width, rl.height); g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  const paths = S.roads.map(r => ({ p: r.pts, w: 1 }));
+  for (const b of S.buildings) if (b.popped && b.path) paths.push({ p: b.path, w: .5 });
+  const passes = [[36, 'rgba(25,45,8,.15)'], [28, 'rgba(25,45,8,.18)'], [24, '#6a4826'], [20, '#94693d'], [15, '#ad8352'], [7, 'rgba(204,170,118,.5)']];
+  for (const [w, c] of passes) { g.strokeStyle = c; for (const q of paths) { g.lineWidth = w * q.w; strokeLine(g, q.p); } }
+  for (const r of S.roads) roadDetail(g, r);
+}
+function roadDetail(g, r){
+  const rng = mulberry(r.seed), P = r.pts;
+  const busy = r.links.map(L => L.s).concat(r.doors.filter(b => b.popped).map(b => b.s));
+  // cart ruts
+  g.lineWidth = 1.3; g.strokeStyle = 'rgba(98,66,34,.33)';
+  for (const off of [-4.5, 4.5]) {
+    g.beginPath();
+    for (let i = 0; i < P.length; i += 2) { const p = P[i], x = p.x + p.nx * off, y = p.y + p.ny * off; i ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke();
+  }
+  // pebbles
+  const cols = ['#7d5c3a', '#cdb48a', '#5f4429', '#e2cfa6'];
+  for (let i = 0; i < P.length; i++) {
+    if (rng() > .5) continue;
+    const p = P[i], o = (rng() - .5) * 15, x = p.x + p.nx * o + (rng() - .5) * 2, y = p.y + p.ny * o + (rng() - .5) * 2, rr = .5 + rng() * 1.4;
+    g.fillStyle = cols[(rng() * 4) | 0]; g.beginPath(); g.ellipse(x, y, rr * 1.3, rr, rng() * 3, 0, 7); g.fill();
+  }
+  // grass tufts spilling over the verges (skipped at junctions and doorways)
+  const greens = ['#3f6d1c', '#5a8f2a', '#77a83a', '#4b7d22'];
+  g.lineWidth = 1.2;
+  for (let i = 0; i < P.length; i += 2) {
+    const p = P[i], s = r.cum[i];
+    const skip = busy.some(v => Math.abs(v - s) < 26);
+    for (const sd of [-1, 1]) {
+      const roll = rng(), o = sd * (10 + rng() * 2.5), kk = 2 + ((rng() * 3) | 0);
+      if (skip || roll < .45) { for (let j = 0; j < kk * 4; j++) rng(); continue; }
+      const bx = p.x + p.nx * o, by = p.y + p.ny * o;
+      for (let j = 0; j < kk; j++) {
+        const a = -Math.PI / 2 + (rng() - .5) * 1.4, L = 2.5 + rng() * 4, ox = (rng() - .5) * 3;
+        g.strokeStyle = greens[(rng() * 4) | 0];
+        g.beginPath(); g.moveTo(bx + ox, by); g.lineTo(bx + ox + Math.cos(a) * L, by + Math.sin(a) * L); g.stroke();
+      }
+    }
+  }
+}
+
+/* ---------- Buildings ---------- */
+const TYPES = ['hut', 'mushroom', 'bakery', 'stump'];
+const ITEM = { hut: 'leaf', mushroom: 'mushroom', bakery: 'bread', stump: 'apple' };
+function bodyClear(x, y){
+  if (x < 28 || x > W - 28 || y < 70 || y > H - 8) return false;
+  // HUD is screen-space; world buildings need no signpost exclusion.
+  if (nearestRoad({ x, y: y - 24 }, 37)) return false;
+  if (nearestRoad({ x, y: y - 50 }, 22)) return false;
+  if (nearestRoad({ x, y }, 15)) return false;
+  for (const b of S.buildings) if (Math.abs(b.x - x) < 58 && Math.abs(b.y - y) < 62) return false;
+  return true;
+}
+function placeAt(road, s, side){
+  const p = roadAt(road, s);
+  for (let d = 32; d <= 100; d += 5) { const x = p.x + p.nx * side * d, y = p.y + p.ny * side * d; if (bodyClear(x, y)) return { x, y, p }; }
+  return null;
+}
+function pathTo(a, p){
+  const pts = [], n = Math.max(2, Math.ceil(dist(a, p) / STEP));
+  for (let i = 0; i <= n; i++) { const t = i / n; pts.push({ x: a.x + (p.x - a.x) * t, y: a.y + (p.y - a.y) * t }); }
+  return pts;
+}
+function planBuildings(road, instant){
+  let s = 34 + R() * 30, side = R() < .5 ? 1 : -1, delay = .45, last = null, idx = 0;
+  while (s < road.len - 16 && S.buildings.length < MAXB) {
+    const spot = placeAt(road, s, side) || placeAt(road, s, -side);
+    if (!spot) { s += 24; continue; }
+    let type = pick(TYPES); while (type === last) type = pick(TYPES); last = type;
+    const b = { type, x: spot.x, y: spot.y, road, s, delay: instant ? 0 : delay, popped: !!instant, age: instant ? 1 : 0,
+      wig: 0, inside: 0, spawnT: instant ? .2 + idx * .6 : 0, smoke: R(), path: pathTo(spot, spot.p) };
+    S.buildings.push(b); road.doors.push(b);
+    delay += .5; idx++; s += 95 + R() * 55; side = -side;
+  }
+}
+function updBuilding(b, dt){
+  if (!b.popped) {
+    b.delay -= dt;
+    if (b.delay <= 0) { b.popped = true; b.age = 0; b.spawnT = .8; sfx.pop(); for (let i = 0; i < 10; i++) puff(b.x + rand(-18, 18), b.y - rand(0, 10)); drawRoads(); }
+    return;
+  }
+  b.age += dt; b.wig = Math.max(0, b.wig - dt * 1.6);
+  if (b.spawnT > 0) { b.spawnT -= dt; if (b.spawnT <= 0) spawnFromDoor(b); }
+  if (b.type === 'bakery') { b.smoke -= dt;
+    if (b.smoke <= 0) { b.smoke = rand(.3, .55); S.parts.push({ k: 'smoke', x: b.x + 14 + rand(-1, 1), y: b.y - 55, vx: rand(4, 10), vy: rand(-18, -12), life: 0, max: rand(1.6, 2.4), r: rand(3, 4.5) }); } }
+}
+const OUT = '#4e3218';
+function shadow(g, rx){ g.fillStyle = 'rgba(20,40,5,.28)'; g.beginPath(); g.ellipse(2, 1, rx, rx * .3, 0, 0, 7); g.fill(); }
+function door(g, w, h, col, knob){
+  g.fillStyle = col; g.beginPath(); g.moveTo(-w, 0); g.lineTo(-w, -h + w); g.arc(0, -h + w, w, Math.PI, 0); g.lineTo(w, 0); g.closePath(); g.fill();
+  if (knob) { g.fillStyle = '#e9b54a'; g.beginPath(); g.arc(w * .45, -h * .45, 1, 0, 7); g.fill(); }
+}
+function win(g, x, y, r, lit){
+  g.fillStyle = lit ? '#fff1b8' : '#ffd77a'; g.strokeStyle = OUT; g.lineWidth = 1.5;
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke();
+  g.lineWidth = 1; g.beginPath(); g.moveTo(x - r, y); g.lineTo(x + r, y); g.moveTo(x, y - r); g.lineTo(x, y + r); g.stroke();
+}
+function leaf(g, x, y, L, ang){ g.save(); g.translate(x, y); g.rotate(ang); g.beginPath(); g.ellipse(L / 2, 0, L / 2, L * .28, 0, 0, 7); g.fill(); g.restore(); }
+function drawHut(g, b){
+  shadow(g, 26); g.lineWidth = 1.6; g.strokeStyle = OUT;
+  g.fillStyle = '#ead3a2'; g.beginPath(); g.roundRect(-18, -27, 36, 27, [5, 5, 3, 3]); g.fill(); g.stroke();
+  g.fillStyle = 'rgba(150,112,64,.35)';
+  for (const [x, y, r] of [[-12, -7, 2.4], [-13, -16, 1.6], [13, -3, 1.8]]) { g.beginPath(); g.ellipse(x, y, r * 1.4, r, 0, 0, 7); g.fill(); }
+  door(g, 6, 15, '#6b3f1f', true);
+  win(g, 12, -9, 3.4, b.inside > 0);
+  g.fillStyle = '#d9a23f'; g.strokeStyle = OUT; g.lineWidth = 1.6;
+  g.beginPath(); g.moveTo(-27, -21); g.quadraticCurveTo(0, -13, 27, -21); g.lineTo(3, -60); g.quadraticCurveTo(0, -63, -3, -60); g.closePath(); g.fill(); g.stroke();
+  g.strokeStyle = 'rgba(140,96,30,.75)'; g.lineWidth = 1.1;
+  for (let i = -3; i <= 3; i++) { g.beginPath(); g.moveTo(i * 1.6, -57); g.lineTo(i * 7.4, -18.5 + Math.abs(i) * -.7); g.stroke(); }
+  g.strokeStyle = '#f2c867'; g.lineWidth = 2; g.beginPath(); g.moveTo(-25, -20); g.quadraticCurveTo(0, -12.5, 25, -20); g.stroke();
+}
+function drawMush(g, b){
+  shadow(g, 25); g.lineWidth = 1.6; g.strokeStyle = OUT;
+  g.fillStyle = '#f4e7cd'; g.beginPath(); g.moveTo(-13, 0); g.quadraticCurveTo(-15, -14, -11, -28); g.lineTo(11, -28); g.quadraticCurveTo(15, -14, 13, 0); g.closePath(); g.fill(); g.stroke();
+  door(g, 5, 14, '#7a4a26', true);
+  win(g, -7, -20, 2.8, b.inside > 0);
+  g.fillStyle = '#f0d6ae'; g.beginPath(); g.ellipse(0, -28, 25, 5, 0, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = '#d8432e'; g.beginPath(); g.moveTo(-29, -28); g.bezierCurveTo(-29, -58, 29, -58, 29, -28); g.quadraticCurveTo(0, -22, -29, -28); g.closePath(); g.fill(); g.stroke();
+  g.fillStyle = '#fff6e6';
+  for (const [x, y, r] of [[-15, -38, 4.2], [2, -44, 4.4], [16, -36, 3.6], [-3, -33, 2.4], [-22, -31, 2.1], [10, -29.5, 1.8]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+  g.fillStyle = 'rgba(255,255,255,.22)'; g.beginPath(); g.ellipse(-10, -45, 8, 3, -.5, 0, 7); g.fill();
+}
+function drawBakery(g, b){
+  shadow(g, 28); g.lineWidth = 1.6; g.strokeStyle = OUT;
+  g.fillStyle = '#a45f3d'; g.fillRect(10, -52, 8, 16); g.strokeRect(10, -52, 8, 16);
+  g.fillStyle = '#7c4329'; g.fillRect(9, -55, 10, 3);
+  g.fillStyle = '#f2e2c2'; g.beginPath(); g.rect(-21, -30, 42, 30); g.fill(); g.stroke();
+  g.strokeStyle = '#7a4f2a'; g.lineWidth = 2.2; g.beginPath();
+  g.moveTo(-21, -16); g.lineTo(21, -16); g.moveTo(-10, -30); g.lineTo(-10, 0); g.moveTo(10, -30); g.lineTo(10, 0);
+  g.moveTo(-21, -30); g.lineTo(-10, -16); g.moveTo(21, -30); g.lineTo(10, -16); g.stroke();
+  door(g, 5.5, 14, '#6b3f1f', true);
+  for (const x of [-15.5, 15.5]) { g.fillStyle = b.inside > 0 ? '#fff1b8' : '#ffd77a'; g.fillRect(x - 3, -11, 6, 6); g.strokeStyle = OUT; g.lineWidth = 1.3; g.strokeRect(x - 3, -11, 6, 6); }
+  g.lineWidth = 1.6; g.strokeStyle = OUT; g.fillStyle = '#c9583c';
+  g.beginPath(); g.moveTo(-27, -27); g.lineTo(0, -54); g.lineTo(27, -27); g.closePath(); g.fill(); g.stroke();
+  g.strokeStyle = 'rgba(120,40,25,.6)'; g.lineWidth = 1;
+  for (let i = 1; i < 4; i++) { const y = -27 - i * 6.2, hw = 27 - i * 6.2; g.beginPath(); g.moveTo(-hw + 1.5, y); g.lineTo(hw - 1.5, y); g.stroke(); }
+  g.strokeStyle = OUT; g.lineWidth = 1.2; g.beginPath(); g.moveTo(21, -24); g.lineTo(27, -24); g.moveTo(26, -24); g.lineTo(26, -21); g.stroke();
+  g.fillStyle = '#e0a050'; g.beginPath(); g.arc(26, -17, 4, 0, 7); g.fill(); g.stroke();
+}
+function drawStump(g, b){
+  shadow(g, 27); g.lineWidth = 1.6; g.strokeStyle = OUT;
+  g.fillStyle = '#7a4c2a';
+  g.beginPath(); g.ellipse(-18, -1.5, 6, 3, .3, 0, 7); g.fill(); g.stroke();
+  g.beginPath(); g.ellipse(17, -1, 5, 2.6, -.3, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = '#8d5a32'; g.beginPath(); g.moveTo(-19, 0); g.lineTo(-18, -34); g.lineTo(18, -34); g.lineTo(19, 0); g.quadraticCurveTo(0, 4, -19, 0); g.closePath(); g.fill(); g.stroke();
+  g.strokeStyle = 'rgba(60,34,15,.55)'; g.lineWidth = 1.2;
+  for (const x of [-13, -9, 9, 14]) { g.beginPath(); g.moveTo(x, -31); g.quadraticCurveTo(x + 2, -16, x - 1, -2); g.stroke(); }
+  g.lineWidth = 1.6; g.strokeStyle = OUT; g.fillStyle = '#e0bd84'; g.beginPath(); g.ellipse(0, -34, 18, 6, 0, 0, 7); g.fill(); g.stroke();
+  g.strokeStyle = 'rgba(160,112,60,.8)'; g.lineWidth = 1;
+  g.beginPath(); g.ellipse(0, -34, 12, 4, 0, 0, 7); g.stroke(); g.beginPath(); g.ellipse(0, -34, 6, 2, 0, 0, 7); g.stroke();
+  door(g, 7.5, 18, '#c08a4e', false); door(g, 6, 16, '#3f2612', true);
+  win(g, 12, -23, 2.8, b.inside > 0);
+  g.strokeStyle = '#4e8a2c'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(-4, -36); g.lineTo(-4, -43); g.stroke();
+  g.fillStyle = '#5e9a34'; leaf(g, -4, -43, 9, -2.5); g.fillStyle = '#7fb84a'; leaf(g, -4, -43, 8, -.6);
+  for (const [x, y] of [[22, -3], [27.5, -3], [24.7, -7.5]]) { g.fillStyle = '#d8392b'; g.strokeStyle = OUT; g.lineWidth = 1; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); g.stroke(); }
+}
+const DRAW = { hut: drawHut, mushroom: drawMush, bakery: drawBakery, stump: drawStump };
+function drawBuilding(g, b){
+  g.save(); g.translate(b.x, b.y);
+  const t = Math.min(1, b.age / .5), s = RM ? 1 : (t < 1 ? Math.max(0, easeOutBack(t)) : 1);
+  const w = RM ? 0 : Math.sin(b.age * 26) * b.wig * .09;
+  g.scale(s * (1 + w), s * (1 - w));
+  DRAW[b.type](g, b);
+  g.restore();
+}
+
+/* ---------- Hedgehogs ---------- */
+const COATS = [['#8a5a34', '#5b3920'], ['#7d5232', '#4f321b'], ['#99683e', '#62402a'], ['#86603f', '#4a3220']];
+function makeHog(road, s){
+  const c = pick(COATS);
+  return { road, s, dir: R() < .5 ? 1 : -1, sp: rand(24, 36), sc: rand(.88, 1.1), ph: R() * 6, st: 'walk', cool: .5, item: null,
+    jump: 0, pause: 0, lane: rand(2.5, 4.5), body: c[0], spine: c[1], x: 0, y: 0, face: 1, b: null, t: 0, wait: 0, fx: 0, fy: 0, alpha: 1 };
+}
+function spawnFromDoor(b){
+  if (S.hogs.length >= MAXH) return null;
+  const h = makeHog(b.road, b.s);
+  h.st = 'out'; h.b = b; h.t = 0; h.x = h.fx = b.x; h.y = h.fy = b.y; h.alpha = 0; h.item = R() < .6 ? ITEM[b.type] : null;
+  S.hogs.push(h); return h;
+}
+const crossed = (a, b, x) => (a < x && b >= x) || (a > x && b <= x);
+function placeOnRoad(h){
+  const p = roadAt(h.road, h.s), o = h.lane * h.dir;
+  h.x = p.x + p.nx * o; h.y = p.y + p.ny * o;
+  const fx = p.tx * h.dir; if (Math.abs(fx) > .12) h.face = fx > 0 ? 1 : -1;
+}
+function updHog(h, dt){
+  h.jump = Math.max(0, h.jump - dt);
+  if (h.st === 'walk') {
+    if (h.pause > 0) { h.pause -= dt; placeOnRoad(h); return; }
+    const r = h.road, prev = h.s;
+    h.s += h.dir * h.sp * dt; h.ph += dt * h.sp * .28; h.cool -= dt;
+    if (h.cool <= 0) for (const L of r.links) {
+      if (!crossed(prev, h.s, L.s)) continue;
+      const atEnd = L.s < 2 || L.s > r.len - 2;
+      if (atEnd || R() < .45) { h.road = L.road; h.s = L.os; h.dir = L.os < 2 ? 1 : L.os > L.road.len - 2 ? -1 : (R() < .5 ? 1 : -1); h.cool = .4; break; }
+    }
+    if (h.road === r) {
+      for (const b of r.doors) if (b.popped && b.inside < 3 && crossed(prev, h.s, b.s) && R() < .33) { h.st = 'in'; h.b = b; h.t = 0; h.fx = h.x; h.fy = h.y; if (Math.abs(b.x - h.x) > 2) h.face = b.x > h.x ? 1 : -1; break; }
+      if (h.st === 'walk') { if (h.s <= 0) { h.s = 0; h.dir = 1; } else if (h.s >= r.len) { h.s = r.len; h.dir = -1; } }
+    }
+    if (h.st === 'walk') { placeOnRoad(h); if (R() < dt * .06) h.pause = rand(.5, 1.4); }
+  } else if (h.st === 'in') {
+    const b = h.b; h.t = Math.min(1, h.t + dt / .8); h.ph += dt * 8;
+    h.x = h.fx + (b.x - h.fx) * h.t; h.y = h.fy + (b.y - 1 - h.fy) * h.t; h.alpha = h.t > .75 ? (1 - h.t) / .25 : 1;
+    if (h.t >= 1) { h.st = 'inside'; h.wait = rand(2, 5.5); b.inside++; if (R() < .5) sfx.boop(); }
+  } else if (h.st === 'inside') {
+    h.wait -= dt;
+    if (h.wait <= 0) { const b = h.b; b.inside = Math.max(0, b.inside - 1); b.wig = Math.max(b.wig, .5);
+      h.st = 'out'; h.t = 0; h.fx = b.x; h.fy = b.y; h.item = R() < .75 ? ITEM[b.type] : null; h.road = b.road; h.s = b.s; h.dir = R() < .5 ? 1 : -1; }
+  } else if (h.st === 'out') {
+    h.t = Math.min(1, h.t + dt / .8); h.ph += dt * 8;
+    const p = roadAt(h.road, h.s), o = h.lane * h.dir, tx = p.x + p.nx * o, ty = p.y + p.ny * o;
+    h.x = h.fx + (tx - h.fx) * h.t; h.y = h.fy + (ty - h.fy) * h.t; if (Math.abs(tx - h.fx) > 2) h.face = tx > h.fx ? 1 : -1;
+    h.alpha = h.t < .25 ? h.t / .25 : 1;
+    if (h.t >= 1) { h.st = 'walk'; h.cool = .5; h.alpha = 1; }
+  }
+}
+function drawItem(g, k, x, y){
+  g.save(); g.translate(x, y); g.lineWidth = 1; g.strokeStyle = 'rgba(60,30,10,.7)';
+  if (k === 'apple') {
+    g.fillStyle = '#d8392b'; g.beginPath(); g.arc(0, 0, 4.2, 0, 7); g.fill(); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.arc(-1.4, -1.4, 1.2, 0, 7); g.fill();
+    g.strokeStyle = '#5a3a1c'; g.beginPath(); g.moveTo(0, -4); g.lineTo(.6, -6.4); g.stroke();
+    g.fillStyle = '#5aa032'; g.beginPath(); g.ellipse(2.3, -5.6, 2.2, 1, -.5, 0, 7); g.fill();
+  } else if (k === 'bread') {
+    g.fillStyle = '#d79b4c'; g.beginPath(); g.ellipse(0, 0, 6, 3.4, 0, 0, 7); g.fill(); g.stroke();
+    g.strokeStyle = '#a5672a'; for (const i of [-2.5, 0, 2.5]) { g.beginPath(); g.moveTo(i - 1, -2); g.lineTo(i + 1, 1.2); g.stroke(); }
+  } else if (k === 'mushroom') {
+    g.fillStyle = '#f4e7cd'; g.fillRect(-1.5, -1, 3, 4.5);
+    g.fillStyle = '#d8432e'; g.beginPath(); g.arc(0, -.5, 4.5, Math.PI, 0); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(-1.6, -2.6, .9, 0, 7); g.fill(); g.beginPath(); g.arc(1.8, -2, .8, 0, 7); g.fill();
+  } else {
+    g.fillStyle = '#6fae3a'; g.beginPath(); g.moveTo(-5, 1); g.quadraticCurveTo(-1, -6, 5, -2); g.quadraticCurveTo(1, 4, -5, 1); g.fill(); g.stroke();
+    g.strokeStyle = '#3f7a1e'; g.beginPath(); g.moveTo(-4, .6); g.lineTo(4, -1.8); g.stroke();
+  }
+  g.restore();
+}
+function drawHog(g, h){
+  let sc = h.sc;
+  if (h.st === 'in' && h.t > .75) sc *= Math.max(.3, (1 - h.t) / .25);
+  if (h.st === 'out' && h.t < .25) sc *= Math.max(.3, h.t / .25);
+  const moving = h.st !== 'walk' || h.pause <= 0;
+  const bob = moving ? Math.abs(Math.sin(h.ph * 2)) * 1.3 : 0;
+  const jp = h.jump > 0 ? Math.sin((1 - h.jump / .6) * Math.PI) : 0, jy = jp * 20;
+  g.save(); g.globalAlpha = clamp(h.alpha, 0, 1); g.translate(h.x, h.y);
+  const sh = 1 - jy / 60;
+  g.fillStyle = 'rgba(20,40,5,.28)'; g.beginPath(); g.ellipse(0, 1, 11 * sc * sh, 3.6 * sc * sh, 0, 0, 7); g.fill();
+  g.translate(0, -bob - jy); g.scale(h.face * sc, sc); if (jp) g.rotate(-jp * .25);
+  const f = moving ? Math.sin(h.ph * 2) * 2.6 : 0;
+  g.fillStyle = '#3b2412';
+  for (const [x, y] of [[-6 + f, -1.2], [6 - f, -1.2]]) { g.beginPath(); g.ellipse(x, y, 2.8, 1.9, 0, 0, 7); g.fill(); }
+  // spines: zigzag crown swept towards the tail
+  const N = 12; g.fillStyle = h.spine; g.beginPath();
+  for (let k = 0; k <= N; k++) {
+    const a = Math.PI * .92 + Math.PI * .93 * k / N, ta = a - .2, va = a + Math.PI * .93 / N * .5;
+    g.lineTo(-1 + Math.cos(ta) * 12 * 1.45, -8 + Math.sin(ta) * 8 * 1.5);
+    g.lineTo(-1 + Math.cos(va) * 12 * 1.02, -8 + Math.sin(va) * 8 * 1.02);
+  }
+  g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(236,212,172,.7)'; g.lineWidth = 1;
+  for (let k = 1; k < N; k += 2) { const a = Math.PI * .92 + Math.PI * .93 * k / N - .2;
+    g.beginPath(); g.moveTo(-1 + Math.cos(a) * 12 * 1.3, -8 + Math.sin(a) * 8 * 1.33); g.lineTo(-1 + Math.cos(a) * 12 * 1.43, -8 + Math.sin(a) * 8 * 1.48); g.stroke(); }
+  g.fillStyle = h.body; g.beginPath(); g.ellipse(-1, -7.5, 11.5, 7.2, 0, 0, 7); g.fill();
+  g.fillStyle = '#ecc99c'; g.beginPath(); g.ellipse(7.5, -5.5, 6.6, 4.8, -.25, 0, 7); g.fill();
+  g.beginPath(); g.moveTo(10, -8); g.quadraticCurveTo(15, -7, 15.5, -5); g.quadraticCurveTo(13, -3, 9, -3); g.closePath(); g.fill();
+  g.fillStyle = '#24150b'; g.beginPath(); g.arc(15.3, -5.4, 1.7, 0, 7); g.fill();
+  g.beginPath(); g.arc(8.6, -7.6, 1.45, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(9.1, -8.1, .5, 0, 7); g.fill();
+  g.fillStyle = 'rgba(240,120,120,.45)'; g.beginPath(); g.arc(9.5, -4.4, 1.5, 0, 7); g.fill();
+  g.fillStyle = '#c4946a'; g.beginPath(); g.arc(4.4, -11.3, 2.1, 0, 7); g.fill();
+  if (h.item) drawItem(g, h.item, -3, -19);
+  g.restore();
+}
+
+/* ---------- Particles ---------- */
+function puff(x, y){ S.parts.push({ k: 'puff', x, y, vx: rand(-30, 30), vy: rand(-30, -8), life: 0, max: rand(.5, .8), r: rand(4, 7) }); }
+function heart(x, y){ S.parts.push({ k: 'heart', x, y, vx: rand(-8, 8), vy: -34, life: 0, max: 1.1, r: 6 }); }
+function spark(x, y){ S.parts.push({ k: 'spark', x, y, vx: rand(-40, 40), vy: rand(-60, -20), life: 0, max: rand(.4, .7), r: rand(1.5, 3), c: pick(['#fff6c8', '#ffe07a', '#ffffff']) }); }
+function updParts(dt){
+  for (const p of S.parts) { p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.k === 'spark') p.vy += 120 * dt; else if (p.k === 'puff') { p.vx *= .92; p.vy *= .92; } }
+  S.parts = S.parts.filter(p => p.life < p.max);
+}
+function drawHeart(g, x, y, r){
+  g.fillStyle = '#ff5f86'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y + r * .9);
+  g.bezierCurveTo(x - r * 1.6, y - r * .2, x - r * .7, y - r * 1.4, x, y - r * .5);
+  g.bezierCurveTo(x + r * .7, y - r * 1.4, x + r * 1.6, y - r * .2, x, y + r * .9); g.fill(); g.stroke();
+}
+function drawParts(g){
+  for (const p of S.parts) { const t = p.life / p.max; g.save(); g.globalAlpha = 1 - t;
+    if (p.k === 'puff') { g.fillStyle = '#e7d3a8'; g.beginPath(); g.arc(p.x, p.y, p.r * (1 + t), 0, 7); g.fill(); }
+    else if (p.k === 'smoke') { g.globalAlpha = (1 - t) * .55; g.fillStyle = '#ece9e2'; g.beginPath(); g.arc(p.x, p.y, p.r * (1 + t * 1.6), 0, 7); g.fill(); }
+    else if (p.k === 'heart') drawHeart(g, p.x, p.y, p.r * (1 + t * .4));
+    else { g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill(); }
+    g.restore(); }
+}
+
+/* ---------- Drawing input ---------- */
+let drawing = null, panMode = false, gesture = false, previous = null;
+const pointers = new Map();
+const screenOf = e => { const r = cv.getBoundingClientRect(); return {x:e.clientX-r.left,y:e.clientY-r.top}; };
+const posOf = e => { const p=screenOf(e); return {x:clamp(camX+p.x/zoom,0,W),y:clamp(camY+p.y/zoom,0,H)}; };
+function minZoom(){ return Math.max(VW/W,VH/H); }
+function boundCamera(){ zoom=clamp(zoom,minZoom(),2.5); camX=clamp(camX,0,Math.max(0,W-VW/zoom)); camY=clamp(camY,0,Math.max(0,H-VH/zoom)); }
+function zoomAt(z,x=VW/2,y=VH/2){ const wx=camX+x/zoom, wy=camY+y/zoom; zoom=clamp(z,minZoom(),2.5); camX=wx-x/zoom; camY=wy-y/zoom; boundCamera(); }
+function resetCamera(){ zoom=1; camX=(W-VW)/2; camY=(H-VH)/2; boundCamera(); }
+function gestureState(){ const p=[...pointers.values()]; if(!p.length)return null; if(p.length===1)return {...p[0],d:0}; return {x:(p[0].x+p[1].x)/2,y:(p[0].y+p[1].y)/2,d:Math.max(1,dist(p[0],p[1]))}; }
+cv.addEventListener('pointerdown', e => {
+  if(e.pointerType==='mouse' && ![0,1,2].includes(e.button))return;
+  unlockAudio(); e.preventDefault();
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  pointers.set(e.pointerId,screenOf(e));
+  if(pointers.size>1 || panMode || e.button===1 || e.button===2 || gesture){ drawing=null; gesture=true; previous=gestureState(); return; }
+  drawing = { id: e.pointerId, pts: [posOf(e)], t0: performance.now(), moved: false, len: 0, tick: 0 };
+});
+cv.addEventListener('pointermove', e => {
+  if(!pointers.has(e.pointerId))return;
+  pointers.set(e.pointerId,screenOf(e));
+  if(gesture){ const next=gestureState(); if(previous && next){ const wx=camX+previous.x/zoom, wy=camY+previous.y/zoom; if(previous.d && next.d)zoom=clamp(zoom*next.d/previous.d,minZoom(),2.5); camX=wx-next.x/zoom; camY=wy-next.y/zoom; boundCamera(); } previous=next; return; }
+  if (!drawing || e.pointerId !== drawing.id) return;
+  const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+  for (const ev of (list.length ? list : [e])) {
+    const p = posOf(ev), l = drawing.pts[drawing.pts.length - 1], d = dist(p, l);
+    if (d < 2.5) continue;
+    drawing.pts.push(p); drawing.len += d; drawing.tick += d;
+    if (!drawing.moved && dist(p, drawing.pts[0]) > 12) drawing.moved = true;
+    if (drawing.moved && drawing.tick > 46) { drawing.tick = 0; sfx.tick(); if (R() < .6) spark(p.x, p.y); }
+  }
+});
+function endDraw(e){
+  if(!pointers.has(e.pointerId))return;
+  pointers.delete(e.pointerId);
+  if(gesture){ previous=gestureState(); if(!pointers.size)gesture=false; return; }
+  if (!drawing || e.pointerId !== drawing.id) return;
+  const d = drawing; drawing = null;
+  if(e.type !== 'pointerup')return;
+  if (!d.moved) { if (performance.now() - d.t0 < 600) tap(d.pts[0]); return; }
+  finishStroke(d.pts, d.len);
+}
+for(const type of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(type,endDraw);
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('wheel',e=>{ e.preventDefault(); if(drawing || gesture)return; const p=screenOf(e); zoomAt(zoom*Math.exp(-e.deltaY*(e.deltaMode===1?.035:e.deltaMode===2?.5:.0015)),p.x,p.y); },{passive:false});
+const btnPan=document.getElementById('btnPan');
+btnPan.addEventListener('click',()=>{panMode=!panMode; drawing=null; if(pointers.size){gesture=true;previous=gestureState();} btnPan.setAttribute('aria-pressed',String(panMode)); cv.style.cursor=panMode?'grab':'crosshair';});
+for(const [id,fn] of [['btnMinus',()=>zoomAt(zoom/1.25)],['btnPlus',()=>zoomAt(zoom*1.25)],['btnHome',resetCamera]])document.getElementById(id).addEventListener('click',()=>{drawing=null;fn();});
+
+function finishStroke(raw, L){
+  if (L < 45 || raw.length < 2) return;
+  const pts = raw.map(p => ({ x: p.x, y: p.y })), n = pts.length;
+  const a = nearestRoad(pts[0], SNAP), z = nearestRoad(pts[n - 1], SNAP);
+  if (a) pts[0] = { x: a.x, y: a.y };
+  if (z) pts[n - 1] = { x: z.x, y: z.y };
+  else if (L > 160 && dist(pts[0], pts[n - 1]) < SNAP) pts[n - 1] = { x: pts[0].x, y: pts[0].y };
+  let ctrl = resample(pts, 18); if (ctrl.length < 2) return;
+  ctrl = smoothCtrl(ctrl, 2);
+  const road = addRoad(ctrl, false);
+  if (road) { S.userDrew = true; sfx.road(); const m = road.pts[road.pts.length >> 1]; for (let i = 0; i < 6; i++) spark(m.x, m.y); }
+}
+function tap(p){
+  let hit = null, bd = 26;
+  for (const h of S.hogs) { if (h.st === 'inside') continue; const d = Math.hypot(h.x - p.x, h.y - 8 - p.y); if (d < bd) { bd = d; hit = h; } }
+  if (hit) { hit.jump = .6; if (hit.st === 'walk') hit.pause = Math.max(hit.pause, .7); sfx.squeak(); heart(hit.x, hit.y - 30); return; }
+  for (let i = S.buildings.length - 1; i >= 0; i--) {
+    const b = S.buildings[i]; if (!b.popped) continue;
+    if (Math.abs(p.x - b.x) < 27 && p.y < b.y + 6 && p.y > b.y - 60) {
+      b.wig = 1; sfx.knock();
+      const home = S.hogs.find(h => h.st === 'inside' && h.b === b);
+      if (home) home.wait = 0; else if (!spawnFromDoor(b)) heart(b.x, b.y - 64);
+      return;
+    }
+  }
+  if (nearestRoad(p, 14)) { for (let i = 0; i < 5; i++) spark(p.x, p.y); sfx.flower(); return; }
+  plantFlower(p);
+}
+function plantFlower(p){
+  const c = pick(['#ff7aa8', '#ffd23f', '#ffffff', '#b98cff', '#ff6a4d', '#7fd4ff']);
+  S.flowers.push({ x: p.x, y: p.y, r: R() * 6, c, mid: c === '#ffd23f' ? '#e07b1f' : '#ffcf3a', age: 0, baked: false });
+  if (S.flowers.length > 260) { S.flowers.splice(0, S.flowers.length - 260); paintBg(); }
+  sfx.flower(); for (let i = 0; i < 4; i++) spark(p.x, p.y);
+}
+
+/* ---------- Buttons ---------- */
+const btnSound = document.getElementById('btnSound'), btnUndo = document.getElementById('btnUndo'), btnClear = document.getElementById('btnClear');
+const hogN = document.getElementById('hogN'), houseN = document.getElementById('houseN');
+btnSound.addEventListener('click', () => {
+  muted = !muted; unlockAudio();
+  btnSound.querySelector('.on').toggleAttribute('hidden', muted);
+  btnSound.querySelector('.off').toggleAttribute('hidden', !muted);
+  btnSound.setAttribute('aria-pressed', String(!muted));
+  if (!muted) sfx.flower();
+});
+btnUndo.addEventListener('click', () => {
+  unlockAudio(); const r = S.roads[S.roads.length - 1]; if (!r) return;
+  removeRoad(r); sfx.undo();
+});
+let clearArm = 0;
+function armClear(on){
+  btnClear.classList.toggle('confirm', on);
+  btnClear.querySelector('.broom').toggleAttribute('hidden', on);
+  btnClear.querySelector('.check').toggleAttribute('hidden', !on);
+  btnClear.setAttribute('aria-label', on ? 'Tap again for a new meadow' : 'New meadow');
+  if (!on) clearArm = 0;
+}
+btnClear.addEventListener('click', () => {
+  unlockAudio();
+  if (!clearArm) { armClear(true); clearArm = setTimeout(() => armClear(false), 3000); sfx.boop(); return; }
+  clearTimeout(clearArm); armClear(false); clearAll();
+});
+function removeRoad(road){
+  S.roads = S.roads.filter(r => r !== road);
+  for (const r of S.roads) r.links = r.links.filter(L => L.road !== road);
+  const gone = new Set(S.buildings.filter(b => b.road === road));
+  for (const b of gone) if (b.popped) for (let i = 0; i < 6; i++) puff(b.x + rand(-16, 16), b.y - rand(0, 30));
+  S.buildings = S.buildings.filter(b => !gone.has(b));
+  S.hogs = S.hogs.filter(h => { const lost = h.road === road || (h.st !== 'walk' && h.b && gone.has(h.b)); if (lost && h.st !== 'inside') puff(h.x, h.y - 6); return !lost; });
+  drawRoads();
+}
+function clearAll(){
+  for (const h of S.hogs) if (h.st !== 'inside') puff(h.x, h.y - 6);
+  for (const b of S.buildings) if (b.popped) for (let i = 0; i < 4; i++) puff(b.x + rand(-16, 16), b.y - rand(0, 30));
+  S.roads = []; S.buildings = []; S.hogs = []; S.flowers = [];
+  paintBg(); drawRoads(); sfx.clear();
+}
+
+/* ---------- Hint: a ghost finger shows how to draw until the first road ---------- */
+function drawHint(g){
+  if (S.userDrew || drawing || gesture || panMode) return;
+  const t = (time % 3.6) / 2.4; if (t > 1.25) return;
+  const k = Math.min(1, t), x0 = camX + VW / zoom * .2, y0 = camY + VH / zoom * .82, x1 = camX + VW / zoom * .5, y1 = camY + VH / zoom * .6, x2 = camX + VW / zoom * .8, y2 = camY + VH / zoom * .8;
+  const at = u => ({ x: (1 - u) * (1 - u) * x0 + 2 * (1 - u) * u * x1 + u * u * x2, y: (1 - u) * (1 - u) * y0 + 2 * (1 - u) * u * y1 + u * u * y2 });
+  g.save(); g.globalAlpha = t > 1 ? 1 - (t - 1) / .25 : 1;
+  g.setLineDash([1, 13]); g.lineCap = 'round'; g.lineWidth = 7; g.strokeStyle = 'rgba(255,248,224,.85)';
+  g.beginPath(); for (let i = 0; i <= 40; i++) { const p = at(k * i / 40); i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); } g.stroke();
+  g.setLineDash([]);
+  const f = at(k);
+  g.fillStyle = 'rgba(255,248,224,.35)'; g.beginPath(); g.arc(f.x, f.y, 20 + Math.sin(time * 10) * 2, 0, 7); g.fill();
+  g.fillStyle = 'rgba(255,248,224,.95)'; g.beginPath(); g.arc(f.x, f.y, 9, 0, 7); g.fill();
+  g.restore();
+}
+function ring(g, x, y){ g.lineWidth = 3; g.strokeStyle = 'rgba(255,246,214,.9)'; g.beginPath(); g.arc(x, y, 14 + Math.sin(time * 8) * 2, 0, 7); g.stroke(); }
+function drawPreview(g){
+  const d = drawing; if (!d || !d.moved || d.pts.length < 2) return;
+  const p = d.pts;
+  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const [w, c] of [[26, 'rgba(90,60,30,.45)'], [19, 'rgba(160,118,70,.75)'], [9, 'rgba(214,182,130,.55)']]) {
+    g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.moveTo(p[0].x, p[0].y);
+    for (let i = 1; i < p.length - 1; i++) g.quadraticCurveTo(p[i].x, p[i].y, (p[i].x + p[i + 1].x) / 2, (p[i].y + p[i + 1].y) / 2);
+    g.lineTo(p[p.length - 1].x, p[p.length - 1].y); g.stroke();
+  }
+  const a = nearestRoad(p[0], SNAP); if (a) ring(g, a.x, a.y);
+  const z = nearestRoad(p[p.length - 1], SNAP);
+  if (z) ring(g, z.x, z.y); else if (d.len > 160 && dist(p[0], p[p.length - 1]) < SNAP) ring(g, p[0].x, p[0].y);
+  g.restore();
+}
+
+/* ---------- Loop ---------- */
+let last = 0, shownH = -1, shownB = -1;
+function render(){
+  ctx.setTransform(DPR * zoom, 0, 0, DPR * zoom, -camX * DPR * zoom, -camY * DPR * zoom);
+  ctx.drawImage(bg, 0, 0, W, H); ctx.drawImage(rl, 0, 0, W, H);
+  for (const f of S.flowers) if (!f.baked) drawFlower(ctx, f, RM ? 1 : easeOutBack(Math.min(1, f.age / .35)));
+  drawPreview(ctx); drawHint(ctx);
+  const ents = [];
+  for (const b of S.buildings) if (b.popped) ents.push({ y: b.y, b });
+  for (const h of S.hogs) if (h.st !== 'inside') ents.push({ y: h.y, h });
+  ents.sort((a, b) => a.y - b.y);
+  for (const e of ents) e.b ? drawBuilding(ctx, e.b) : drawHog(ctx, e.h);
+  drawParts(ctx);
+}
+function frame(now){
+  const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now; time += dt;
+  for (const b of S.buildings) updBuilding(b, dt);
+  for (const h of S.hogs) updHog(h, dt);
+  for (const f of S.flowers) if (!f.baked) { f.age += dt; if (f.age >= .35) { f.baked = true; drawFlower(bgx, f, 1); } }
+  updParts(dt);
+  render();
+  const nh = S.hogs.length, nb = S.buildings.filter(b => b.popped).length;
+  if (nh !== shownH) { hogN.textContent = nh; shownH = nh; }
+  if (nb !== shownB) { houseN.textContent = nb; shownB = nb; }
+  requestAnimationFrame(frame);
+}
+function resize(){
+  const r = stage.getBoundingClientRect();
+  const cx=camX+VW/(2*zoom), cy=camY+VH/(2*zoom);
+  VW=Math.max(1,r.width); VH=Math.max(1,r.height);
+  // Fixed world coordinates survive rotation; cache resolution is capped for mobile memory.
+  const oldDPR=DPR; DPR=Math.min(2,window.devicePixelRatio||1);
+  cv.width=Math.round(VW*DPR); cv.height=Math.round(VH*DPR);
+  if(!initialized){ W=Math.max(1600,Math.ceil(Math.max(VW,VH)*1.5)); H=Math.max(1200,Math.ceil(Math.max(VW,VH)*1.25)); initialized=true; resetCamera(); }
+  else { drawing=null; pointers.clear(); gesture=false; previous=null; camX=cx-VW/(2*zoom);camY=cy-VH/(2*zoom);boundCamera(); }
+  if(bg.width!==Math.round(W*DPR)||bg.height!==Math.round(H*DPR)||oldDPR!==DPR){
+    for(const c of [bg,rl]){c.width=Math.round(W*DPR);c.height=Math.round(H*DPR);}
+    if(grassK!==DPR){grassTile=makeGrassTile(DPR);grassK=DPR;}
+    paintBg();drawRoads();
+  }
+}
+let rzq = 0;
+if(window.ResizeObserver)new ResizeObserver(()=>{if(!rzq)rzq=requestAnimationFrame(()=>{rzq=0;resize();});}).observe(stage);
+addEventListener('resize', () => { if (rzq) return; rzq = requestAnimationFrame(() => { rzq = 0; resize(); }); });
+
+/* ---------- Start: a first road with a few neighbours already living on it ---------- */
+function seedMeadow(){
+  const c = [[.06, .45], [.25, .36], [.45, .49], [.66, .38], [.9, .46]].map(([x, y]) => ({ x: camX + x * VW / zoom, y: camY + y * VH / zoom }));
+  const road = addRoad(c, true); if (!road) return;
+  for (let i = 0; i < 3; i++) { const h = makeHog(road, road.len * (.18 + .3 * i)); h.item = pick([null, 'apple', 'bread', 'leaf']); placeOnRoad(h); S.hogs.push(h); }
+}
+function start(data){
+  resize();
+  if (data && Array.isArray(data.roads) && data.roads.length) { S.userDrew = !!data.userDrew; for (const c of data.roads) addRoad(c, true); }
+  else seedMeadow();
+  requestAnimationFrame(t => { last = t; frame(t); });
+}
+const hot = window.claude && window.claude.hot;
+try { hot && hot.snapshot && hot.snapshot(() => ({ roads: S.roads.map(r => r.ctrl), userDrew: S.userDrew })); } catch (_) {}
+if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+})();
+</script>
+
+</body></html>
