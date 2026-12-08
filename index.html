@@ -25,7 +25,7 @@
     #menu-scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;
       overscroll-behavior-y:contain;touch-action:pan-y;scrollbar-width:none;-webkit-overflow-scrolling:touch}
     #menu-scroll::-webkit-scrollbar{display:none}
-    #tile-list{position:relative;height:193.333333%;width:100%}
+    #tile-list{position:relative;height:226.666667%;width:100%}
     .game-tile{position:absolute;width:12.5cqw;height:12.5cqw;display:block;touch-action:pan-y;
       text-decoration:none;outline-offset:3px;-webkit-tap-highlight-color:transparent}
     .game-tile img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;
@@ -49,7 +49,7 @@
  container-type:inline-size;background-position:0 0;background-size:100% 100%}
 @supports(width:1cqh){#hub-stage{width:min(100cqw,133.333cqh)}}
 #menu-scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden}
-#tile-list{width:100%;height:193.333333%}
+#tile-list{width:100%;height:226.666667%}
 .game-tile{width:12.5cqw;height:12.5cqw;position:absolute}
 .game-tile img{width:100%;height:100%;object-fit:contain}
 h1{left:0;top:8.333333%;width:100%;font-size:6cqw;line-height:6.5cqw}
@@ -63,31 +63,32 @@ h1{left:0;top:8.333333%;width:100%;font-size:6cqw;line-height:6.5cqw}
   <div id="menu-viewport"><main id="hub-stage" aria-label="GameHub game selection">
     <nav id="menu-scroll" aria-label="Choose a game; scroll down for more">
       <div id="tile-list">
-      <a class="game-tile" href="./games/wasteMatch.html" style="left:6.25%;top:17.241379%" aria-label="Memory Game"><img src="./assets/card_back.png" alt="" draggable="false"><span class="visually-hidden">Memory Game</span></a>
-      <a class="game-tile" href="./games/wasteSort.html" style="left:25%;top:17.241379%" aria-label="Sort Game"><img src="./assets/banana.png" alt="" draggable="false"><span class="visually-hidden">Sort Game</span></a>
-      <a class="game-tile" href="./games/wasteCar.html" style="left:43.75%;top:17.241379%" aria-label="Waste Car"><img src="./assets/truck.png" alt="" draggable="false"><span class="visually-hidden">Waste Car</span></a>
-      <a class="game-tile" href="./games/wasteTrain.html" style="left:62.5%;top:17.241379%" aria-label="Rail Game"><img src="./assets/train_button.png" alt="" draggable="false"><span class="visually-hidden">Rail Game</span></a>
-      <a class="game-tile" href="./games/wastePaint.html" style="left:81.25%;top:17.241379%" aria-label="Paint Game"><img src="./assets/paint_button.png" alt="" draggable="false"><span class="visually-hidden">Paint Game</span></a>
-      <a class="game-tile" href="./games/wasteCollect.html" style="left:6.25%;top:34.482759%" aria-label="Collect Game"><img src="./assets/trashBin_green.png" alt="" data-pressed="assets/trashBin_green_open.png" draggable="false"><span class="visually-hidden">Collect Game</span></a>
-      <a class="game-tile" href="./games/wasteJump.html" style="left:25%;top:34.482759%" aria-label="Jump Game"><img src="./assets/wasteJump/player.png" alt="" draggable="false"><span class="visually-hidden">Jump Game</span></a>
-      <a class="game-tile" href="./games/wasteFork.html" style="left:43.75%;top:34.482759%" aria-label="Fork Game"><img src="./assets/wasteFork/forklift_whole.png" alt="" draggable="false"><span class="visually-hidden">Fork Game</span></a>
-      <a class="game-tile" href="./games/wastePuzzle.html" style="left:62.5%;top:34.482759%" aria-label="Puzzle Game"><img src="./assets/puzzlepiece.png" alt="" draggable="false"><span class="visually-hidden">Puzzle Game</span></a>
-      <a class="game-tile" href="./games/wasteTower.html" style="left:81.25%;top:34.482759%" aria-label="Tower Game"><img src="./assets/BuildTower/crate.png" alt="" draggable="false"><span class="visually-hidden">Tower Game</span></a>
-      <a class="game-tile" href="./games/jetStream.html" style="left:6.25%;top:51.724138%" aria-label="Jet Stream"><img src="./assets/jetStream/combatjet-highres.png" alt="" draggable="false"><span class="visually-hidden">Jet Stream</span></a>
-      <a class="game-tile" href="./games/wasteTacToe.html" style="left:25%;top:51.724138%" aria-label="Tic Tac Toe"><img src="./assets/wasteTacToe.png" alt="" draggable="false"><span class="visually-hidden">Tic Tac Toe</span></a>
-      <a class="game-tile" href="./games/climbingHog.html" style="left:43.75%;top:51.724138%" aria-label="Scary Hog"><img src="./assets/ClimbingHog/ghost.png" alt="" draggable="false"><span class="visually-hidden">Scary Hog</span></a>
-      <a class="game-tile" href="./games/wasteTeroids.html" style="left:62.5%;top:51.724138%" aria-label="WasteTeroids"><img src="./assets/Asteroid.png" alt="" draggable="false"><span class="visually-hidden">WasteTeroids</span></a>
-      <a class="game-tile" href="./games/wasteRace.html" style="left:81.25%;top:51.724138%" aria-label="WasteRace"><img src="./assets/wasteBin_empty.png" alt="" draggable="false"><span class="visually-hidden">WasteRace</span></a>
-      <a class="game-tile" href="./games/wastePilot.html" style="left:6.25%;top:68.965517%" aria-label="WastePilot"><img src="./assets/wastePilot/stick.png" alt="" draggable="false"><span class="visually-hidden">WastePilot</span></a>
-      <a class="game-tile" href="./games/wastePong.html" style="left:25%;top:68.965517%" aria-label="WastePong"><img src="./assets/pong.jpg" alt="" draggable="false"><span class="visually-hidden">WastePong</span></a>
-      <a class="game-tile" href="./games/wastePizza.html" style="left:43.75%;top:68.965517%" aria-label="WastePizza"><img src="./assets/wastePizza/pizza.png" alt="" draggable="false"><span class="visually-hidden">WastePizza</span></a>
-      <a class="game-tile" href="./games/wasteHockey.html" style="left:62.5%;top:68.965517%" aria-label="WasteHockey"><img src="./assets/wastehockey/puck.png" alt="" draggable="false"><span class="visually-hidden">WasteHockey</span></a>
-      <a class="game-tile" href="./games/wasteGOL.html" style="left:81.25%;top:68.965517%" aria-label="WasteGOL"><img src="./assets/wasteGOL/tree.png" alt="" draggable="false"><span class="visually-hidden">WasteGOL</span></a>
-      <a class="game-tile" href="./games/wasteBird.html" style="left:6.25%;top:86.206897%" aria-label="WasteBird"><img src="./assets/wasteBird/frame-2.png" alt="" data-pressed="assets/wasteBird/dead.png" draggable="false"><span class="visually-hidden">WasteBird</span></a>
-      <a class="game-tile" href="./games/wasteHog.html" style="left:25%;top:86.206897%" aria-label="WasteHog"><img src="./assets/wasteHog/gift.png" alt="" draggable="false"><span class="visually-hidden">WasteHog</span></a>
-      <a class="game-tile" href="./games/hungryHedgie.html" style="left:43.75%;top:86.206897%" aria-label="HungryHog"><img src="./assets/hungryHedgie/hedgie.png" alt="" draggable="false"><span class="visually-hidden">HungryHog</span></a>
-      <a class="game-tile" href="./games/wasteKart.html" style="left:62.5%;top:86.206897%" aria-label="WasteKart"><img src="./assets/WasteKart/kart_icon.png" alt="" draggable="false"><span class="visually-hidden">WasteKart</span></a>
-      <a class="game-tile" href="./games/tankDuel.html" style="left:81.25%;top:86.206897%" aria-label="Tank Duel"><img src="./assets/tank_game_assets/menu_icon.png" alt="" draggable="false"><span class="visually-hidden">Tank Duel</span></a>
+      <a class="game-tile" href="./games/wasteMatch.html" style="left:6.25%;top:14.705882%" aria-label="Memory Game"><img src="./assets/card_back.png" alt="" draggable="false"><span class="visually-hidden">Memory Game</span></a>
+      <a class="game-tile" href="./games/wasteSort.html" style="left:25%;top:14.705882%" aria-label="Sort Game"><img src="./assets/banana.png" alt="" draggable="false"><span class="visually-hidden">Sort Game</span></a>
+      <a class="game-tile" href="./games/wasteCar.html" style="left:43.75%;top:14.705882%" aria-label="Waste Car"><img src="./assets/truck.png" alt="" draggable="false"><span class="visually-hidden">Waste Car</span></a>
+      <a class="game-tile" href="./games/wasteTrain.html" style="left:62.5%;top:14.705882%" aria-label="Rail Game"><img src="./assets/train_button.png" alt="" draggable="false"><span class="visually-hidden">Rail Game</span></a>
+      <a class="game-tile" href="./games/wastePaint.html" style="left:81.25%;top:14.705882%" aria-label="Paint Game"><img src="./assets/paint_button.png" alt="" draggable="false"><span class="visually-hidden">Paint Game</span></a>
+      <a class="game-tile" href="./games/wasteCollect.html" style="left:6.25%;top:29.411765%" aria-label="Collect Game"><img src="./assets/trashBin_green.png" alt="" data-pressed="assets/trashBin_green_open.png" draggable="false"><span class="visually-hidden">Collect Game</span></a>
+      <a class="game-tile" href="./games/wasteJump.html" style="left:25%;top:29.411765%" aria-label="Jump Game"><img src="./assets/wasteJump/player.png" alt="" draggable="false"><span class="visually-hidden">Jump Game</span></a>
+      <a class="game-tile" href="./games/wasteFork.html" style="left:43.75%;top:29.411765%" aria-label="Fork Game"><img src="./assets/wasteFork/forklift_whole.png" alt="" draggable="false"><span class="visually-hidden">Fork Game</span></a>
+      <a class="game-tile" href="./games/wastePuzzle.html" style="left:62.5%;top:29.411765%" aria-label="Puzzle Game"><img src="./assets/puzzlepiece.png" alt="" draggable="false"><span class="visually-hidden">Puzzle Game</span></a>
+      <a class="game-tile" href="./games/wasteTower.html" style="left:81.25%;top:29.411765%" aria-label="Tower Game"><img src="./assets/BuildTower/crate.png" alt="" draggable="false"><span class="visually-hidden">Tower Game</span></a>
+      <a class="game-tile" href="./games/jetStream.html" style="left:6.25%;top:44.117647%" aria-label="Jet Stream"><img src="./assets/jetStream/combatjet-highres.png" alt="" draggable="false"><span class="visually-hidden">Jet Stream</span></a>
+      <a class="game-tile" href="./games/wasteTacToe.html" style="left:25%;top:44.117647%" aria-label="Tic Tac Toe"><img src="./assets/wasteTacToe.png" alt="" draggable="false"><span class="visually-hidden">Tic Tac Toe</span></a>
+      <a class="game-tile" href="./games/climbingHog.html" style="left:43.75%;top:44.117647%" aria-label="Scary Hog"><img src="./assets/ClimbingHog/ghost.png" alt="" draggable="false"><span class="visually-hidden">Scary Hog</span></a>
+      <a class="game-tile" href="./games/wasteTeroids.html" style="left:62.5%;top:44.117647%" aria-label="WasteTeroids"><img src="./assets/Asteroid.png" alt="" draggable="false"><span class="visually-hidden">WasteTeroids</span></a>
+      <a class="game-tile" href="./games/wasteRace.html" style="left:81.25%;top:44.117647%" aria-label="WasteRace"><img src="./assets/wasteBin_empty.png" alt="" draggable="false"><span class="visually-hidden">WasteRace</span></a>
+      <a class="game-tile" href="./games/wastePilot.html" style="left:6.25%;top:58.823529%" aria-label="WastePilot"><img src="./assets/wastePilot/stick.png" alt="" draggable="false"><span class="visually-hidden">WastePilot</span></a>
+      <a class="game-tile" href="./games/wastePong.html" style="left:25%;top:58.823529%" aria-label="WastePong"><img src="./assets/pong.jpg" alt="" draggable="false"><span class="visually-hidden">WastePong</span></a>
+      <a class="game-tile" href="./games/wastePizza.html" style="left:43.75%;top:58.823529%" aria-label="WastePizza"><img src="./assets/wastePizza/pizza.png" alt="" draggable="false"><span class="visually-hidden">WastePizza</span></a>
+      <a class="game-tile" href="./games/wasteHockey.html" style="left:62.5%;top:58.823529%" aria-label="WasteHockey"><img src="./assets/wastehockey/puck.png" alt="" draggable="false"><span class="visually-hidden">WasteHockey</span></a>
+      <a class="game-tile" href="./games/wasteGOL.html" style="left:81.25%;top:58.823529%" aria-label="WasteGOL"><img src="./assets/wasteGOL/tree.png" alt="" draggable="false"><span class="visually-hidden">WasteGOL</span></a>
+      <a class="game-tile" href="./games/wasteBird.html" style="left:6.25%;top:73.529412%" aria-label="WasteBird"><img src="./assets/wasteBird/frame-2.png" alt="" data-pressed="assets/wasteBird/dead.png" draggable="false"><span class="visually-hidden">WasteBird</span></a>
+      <a class="game-tile" href="./games/wasteHog.html" style="left:25%;top:73.529412%" aria-label="WasteHog"><img src="./assets/wasteHog/gift.png" alt="" draggable="false"><span class="visually-hidden">WasteHog</span></a>
+      <a class="game-tile" href="./games/hungryHedgie.html" style="left:43.75%;top:73.529412%" aria-label="HungryHog"><img src="./assets/hungryHedgie/hedgie.png" alt="" draggable="false"><span class="visually-hidden">HungryHog</span></a>
+      <a class="game-tile" href="./games/wasteKart.html" style="left:62.5%;top:73.529412%" aria-label="WasteKart"><img src="./assets/WasteKart/kart_icon.png" alt="" draggable="false"><span class="visually-hidden">WasteKart</span></a>
+      <a class="game-tile" href="./games/tankDuel.html" style="left:81.25%;top:73.529412%" aria-label="Tank Duel"><img src="./assets/tank_game_assets/menu_icon.png" alt="" draggable="false"><span class="visually-hidden">Tank Duel</span></a>
+      <a class="game-tile" href="./games/Hedgehog%20Roads%20-%20Camera%20Edition.html" style="left:6.25%;top:88.235294%" aria-label="Hedgy Settlers II" title="Hedgy Settlers II"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Cellipse%20cx%3D%2250%22%20cy%3D%2285%22%20rx%3D%2243%22%20ry%3D%2210%22%20fill%3D%22%23263c19%22%20opacity%3D%22.45%22%2F%3E%3Cpath%20d%3D%22M5%2077Q35%2057%2053%2073T96%2072%22%20fill%3D%22none%22%20stroke%3D%22%23ad8352%22%20stroke-width%3D%2215%22%20stroke-linecap%3D%22round%22%2F%3E%3Crect%20x%3D%2257%22%20y%3D%2234%22%20width%3D%2231%22%20height%3D%2231%22%20rx%3D%224%22%20fill%3D%22%23ead3a2%22%20stroke%3D%22%235a391b%22%20stroke-width%3D%223%22%2F%3E%3Cpath%20d%3D%22M50%2038L72%2010%2095%2038Z%22%20fill%3D%22%23d9a23f%22%20stroke%3D%22%235a391b%22%20stroke-width%3D%223%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M68%2065V54a5%205%200%200%201%2010%200v11%22%20fill%3D%22%236b3f1f%22%2F%3E%3Cpath%20d%3D%22M8%2073L5%2056%2013%2059%2013%2045%2022%2049%2028%2038%2034%2048%2043%2040%2047%2053%2053%2052%2054%2073Z%22%20fill%3D%22%235b3920%22%2F%3E%3Cellipse%20cx%3D%2230%22%20cy%3D%2268%22%20rx%3D%2222%22%20ry%3D%2214%22%20fill%3D%22%238a5a34%22%2F%3E%3Cellipse%20cx%3D%2251%22%20cy%3D%2272%22%20rx%3D%2213%22%20ry%3D%229%22%20fill%3D%22%23ecc99c%22%2F%3E%3Ccircle%20cx%3D%2262%22%20cy%3D%2270%22%20r%3D%223%22%20fill%3D%22%2324150b%22%2F%3E%3Ccircle%20cx%3D%2251%22%20cy%3D%2267%22%20r%3D%222%22%20fill%3D%22%2324150b%22%2F%3E%3C%2Fsvg%3E" alt="" draggable="false"><span class="visually-hidden">Hedgy Settlers II</span></a>
       </div>
     </nav>
     <h1>Game Menu</h1>
