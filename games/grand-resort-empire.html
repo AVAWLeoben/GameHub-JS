@@ -9,7 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="Resort Empire">
 <title>Grand Resort Empire</title>
 <!-- Grand Resort Empire: one self-contained file. No libraries, no external files, works offline.
-     Script parts: core (rules, no DOM), engine (geometry and WebGL), models (nine resorts),
+     Script parts: core (rules, no DOM), engine (geometry and WebGL), models (nine resorts), toys (eight
+     hotels of the blue board),
      world (landscape, camera, cinematics, sound), ui (text, interface, turns, showcase). -->
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312233f'/%3E%3Cpath d='M12 50V28l20-13 20 13v22M8 50h48M25 50V35h14v15M32 15V7' fill='none' stroke='%23d9ae4f' stroke-width='4.500' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
@@ -86,6 +87,8 @@ dl{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:12px 0}dl div{backg
 .desk{width:min(560px,80vw)}.blue,.deed,.event{padding:10px 18px}.blue .plan,.deed .shot{height:120px;width:auto;margin:4px auto}.blue h3,.deed h3{font-size:20px}.stamp{bottom:-8px}}
 .calm *,.calm *:before,.calm *:after{animation:none!important;transition:none!important}
 @media(max-height:365px) and (orientation:landscape){.trip .shot{height:52px}.trip figcaption{display:none}.card h2{font-size:18px}.card>header .ic{min-height:40px}.bar button:not(.roll) small{display:none}.bar button{min-height:46px!important}}
+
+.rset.two{grid-template-columns:1fr 1fr}.side .rset small{display:none}
 </style>
 </head>
 <body data-screen="load">
@@ -110,7 +113,7 @@ dl{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:12px 0}dl div{backg
 'use strict';
 /* ==================== 1. GAME CONFIGURATION ==================== */
 const Config = {
-  SAVE: 'gre-save-v1', SETTINGS: 'gre-settings-v1', SPACES: 44,
+  SAVE: 'gre-save-v1', SETTINGS: 'gre-settings-v1', SPACES: 0,
   COLORS: ['#d8433b', '#2f7fd6', '#2fa866', '#e2a32c', '#8b55c9', '#1fa7ad'],
   PIECES: ['roadster', 'bus', 'taxi', 'camper', 'limo', 'scooter'],
   LENGTH: {quick: 16, standard: 36, extended: 72},
@@ -119,15 +122,9 @@ const Config = {
   // Faces 1..6 of the permit die: normal price, refused, free of charge, double price.
   PERMIT: ['green', 'green', 'green', 'red', 'free', 'double'],
   PERMIT_FAMILY: ['green', 'green', 'green', 'green', 'free', 'free'],
-  // hub, land, build, entrance, tourism, bonus, visitor, event, renovation
-  TRACK: ['hub', 'land', 'build', 'event', 'land', 'build', 'ent', 'bonus', 'land', 'build', 'visit',
-    'hub', 'land', 'build', 'tour', 'build', 'land', 'ent', 'event', 'build', 'land', 'reno',
-    'hub', 'build', 'land', 'visit', 'build', 'ent', 'bonus', 'land', 'build', 'land', 'event',
-    'hub', 'build', 'land', 'ent', 'build', 'tour', 'visit', 'land', 'build', 'reno', 'ent'],
-  // Classic rules. Bank and town hall are no spaces: their marker lines lie on the road between two
-  // spaces, directly before space 0 (bank) and before space HALL (town hall).
-  HALL: 14, CLASSIC_CASH: 12000, CLASSIC_CASH_2: 25000, BANK: 2000, BID: 100,
-  TRACK_CLASSIC: Array.from({length: 44}, (_, i) => ({8: 'fent', 30: 'fent', 15: 'fbuild', 38: 'fbuild'}[i] || (i % 2 ? 'land' : 'build')))
+  CLASSIC_CASH: 12000, CLASSIC_CASH_2: 25000, BANK: 2000, BID: 100,
+  // Values of the active board, see Board.use: number of spaces, town hall line and space types.
+  HALL: 0, TRACK: [], TRACK_CLASSIC: []
 };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -138,7 +135,7 @@ function makeRng(seed) {
 
 /* ==================== 2. RESORT DEFINITIONS (data) ==================== */
 // parts: main building, three extensions, leisure park. season: 0 spring, 1 summer, 2 autumn, 3 winter.
-const RESORTS = [
+const COAST = [
   {id: 'alpine', name: 'Alpine Crown', x: -25, z: -19.5, land: 2000, season: 3, tint: '#8a5a34',
     de: ['Alpines Bergresort', 'Grandhotel aus Holz und Stein', 'Berg-Chalets', 'Wellness-Lodge', 'Panorama-Suiten', 'Alpiner Abenteuerpark'],
     en: ['Austrian mountain resort', 'Timber and stone grand hotel', 'Mountain chalets', 'Wellness lodge', 'Panoramic suites', 'Alpine adventure park']},
@@ -167,20 +164,69 @@ const RESORTS = [
     de: ['Abenteuerresort im Wald', 'Große Holzlodge', 'Baumhäuser', 'Hütten am See', 'Öko-Luxusvillen', 'Waldabenteuer-Park'],
     en: ['Forest adventure resort', 'Large timber lodge', 'Treehouses', 'Lakeside cabins', 'Eco-luxury villas', 'Forest adventure course']}
 ];
+// Second board: eight hotels as simple toy models. like = resort whose vehicles, gates and colors are used in films.
+const TOYS = [
+  {id: 'plaza', like: 'skyline', name: 'Metropol Plaza', x: 0, z: 3, land: 3800, season: 2, tint: '#4b6fa8', pad: 0xaab6a0, reach: 3.1,
+    de: ['Großstadthotel im New Yorker Stil', 'Stufenturm mit Goldspitze', 'Westturm', 'Ostturm', 'Penthouse-Turm', 'Dachgarten mit Pool'],
+    en: ['New York style city hotel', 'Stepped tower with golden top', 'West tower', 'East tower', 'Penthouse tower', 'Roof garden with pool']},
+  {id: 'avenue', like: 'skyline', name: 'The Avenue', x: 26.5, z: -31, land: 3200, season: 2, tint: '#8a5a50', pad: 0xa8b59a,
+    de: ['Klassisches Hotel im New Yorker Stil', 'Backsteinturm mit Wassertank', 'Eckhaus', 'Clubhaus', 'Glasturm', 'Stadtpark'],
+    en: ['Classic New York style hotel', 'Brick tower with water tank', 'Corner house', 'Club house', 'Glass tower', 'City park']},
+  {id: 'safari', like: 'emerald', name: 'Savanna Lodge', x: -26.9, z: 7.9, land: 2000, season: 1, tint: '#c98a3a', pad: 0xd9bf7a,
+    de: ['Safari-Hotel', 'Große Strohdach-Lodge', 'Zelthütten', 'Rundhütten', 'Aussichtsturm', 'Wasserstelle mit Tieren'],
+    en: ['Safari hotel', 'Large thatched lodge', 'Safari tents', 'Round huts', 'Lookout tower', 'Water hole with animals']},
+  {id: 'palms', like: 'oasis', name: 'Aloha Palms', x: -10.9, z: 24.9, land: 1500, season: 1, tint: '#1f9fa6', pad: 0xf0dcae,
+    de: ['Strandhotel im Hawaii-Stil', 'Haupthaus mit Schwungdach', 'Strandhäuser', 'Surfhaus', 'Pfahlhaus', 'Lagune mit Bar'],
+    en: ['Hawaiian style beach hotel', 'Main house with sweeping roof', 'Beach houses', 'Surf house', 'Stilt house', 'Lagoon with bar']},
+  {id: 'belle', like: 'chateau', name: 'Belle Fleur', x: 0, z: -19, land: 3000, season: 0, tint: '#6f7fa8', pad: 0x93bd68,
+    de: ['Französisches Hotel', 'Stadtpalais mit Mansarddach', 'Westflügel', 'Ostflügel', 'Eckturm', 'Garten mit Brunnen'],
+    en: ['French hotel', 'Town palace with mansard roof', 'West wing', 'East wing', 'Corner tower', 'Garden with fountain']},
+  {id: 'cross', like: 'oasis', name: 'Southern Cross', x: 26.7, z: 7.8, land: 2500, season: 3, tint: '#c8553a', pad: 0xd99a68,
+    de: ['Australisches Hotel', 'Haupthaus im weiten Bogen', 'Linker Bogen', 'Rechter Bogen', 'Segeldach-Halle', 'Outback-Park'],
+    en: ['Australian hotel', 'Main house in a wide curve', 'Left curve', 'Right curve', 'Sail roof hall', 'Outback park']},
+  {id: 'maharani', like: 'oasis', name: 'Maharani Palace', x: 10.9, z: 24.9, land: 2800, season: 0, tint: '#d08a9a', pad: 0xe6cfa6,
+    de: ['Indisches Palasthotel', 'Palast mit großer Kuppel', 'Westpavillon', 'Ostpavillon', 'Vier Türme', 'Wassergarten'],
+    en: ['Indian palace hotel', 'Palace with great dome', 'West pavilion', 'East pavilion', 'Four towers', 'Water garden']},
+  {id: 'hinode', like: 'sakura', name: 'Hinode Garden', x: -26.5, z: -31, land: 1800, season: 0, tint: '#c8483e', pad: 0x9db878,
+    de: ['Japanisches Hotel', 'Burghotel mit drei Dächern', 'Teehäuser', 'Badehaus', 'Pagode', 'Koi-Garten mit roter Brücke'],
+    en: ['Japanese hotel', 'Castle hotel with three roofs', 'Tea houses', 'Bath house', 'Pagoda', 'Koi garden with red bridge']}
+];
+const RESORTS = [];                                 // resorts of the active board, filled by Board.use
+const kin = r => r.like || r.id;                    // key for shared style tables
 const PLOT_W = 20, PLOT_D = 16;
 const ROOMS = [0, 0, 10, 16, 22, 27, 27];           // guest rooms after each stage
-RESORTS.forEach((r, i) => {
+[COAST, TOYS].forEach(list => list.forEach((r, i) => {
   const round = v => Math.round(v / 50) * 50;
   r.i = i;
   r.dev = [1.2, 0.7, 0.75, 0.9, 1.1].map(k => round(r.land * k));   // cost of stages 2..6
   r.price = Math.round(r.land / 75 / 2) * 2;                          // per room and night
-  r.ent = round(r.land * 0.22);
-});
+  r.ent = round(r.land * 0.22); r.south = r.z > 20 && !r.like;
+}));
 
 /* ==================== 3. BOARD GENERATOR ==================== */
-const Board = (() => {
-  const P = [[0, 8.3], [-10, 9], [-17, 12.6], [-30, 12.9], [-37.4, 10], [-38.3, 2], [-37.4, -6], [-30, -9], [-17, -8.8], [-10, -12.2],
-    [0, -12.9], [10, -12.2], [17, -8.8], [30, -9], [37.4, -6], [38.3, 2], [37.4, 10], [30, 12.9], [17, 12.6], [10, 9]];
+// line = first space after the town hall line. shift = spaces between the first path point and space 0.
+const BOARDS = {
+  coast: {
+    resorts: COAST, hall: 14, shift: 0,
+    track: ['hub', 'land', 'build', 'event', 'land', 'build', 'ent', 'bonus', 'land', 'build', 'visit',
+    'hub', 'land', 'build', 'tour', 'build', 'land', 'ent', 'event', 'build', 'land', 'reno',
+    'hub', 'build', 'land', 'visit', 'build', 'ent', 'bonus', 'land', 'build', 'land', 'event',
+    'hub', 'build', 'land', 'ent', 'build', 'tour', 'visit', 'land', 'build', 'reno', 'ent'],
+    classic: Array.from({length: 44}, (_, i) => ({8: 'fent', 30: 'fent', 15: 'fbuild', 38: 'fbuild'}[i] || (i % 2 ? 'land' : 'build'))),
+    path: [[0, 8.3], [-10, 9], [-17, 12.6], [-30, 12.9], [-37.4, 10], [-38.3, 2], [-37.4, -6], [-30, -9], [-17, -8.8], [-10, -12.2],
+    [0, -12.9], [10, -12.2], [17, -8.8], [30, -9], [37.4, -6], [38.3, 2], [37.4, 10], [30, 12.9], [17, 12.6], [10, 9]]
+  },
+  // Three arms around one hotel in the middle, bank and town hall in the two upper arms.
+  blue: {
+    resorts: TOYS, hall: 22, shift: 6,
+    track: ['hub', 'event', 'land', 'build', 'land', 'ent', 'build', 'land', 'bonus', 'land', 'build', 'hub', 'land', 'build', 'tour', 'land', 'build', 'land', 'ent', 'visit', 'build',
+      'reno', 'event', 'hub', 'land', 'build', 'land', 'bonus', 'ent', 'land', 'build', 'land', 'visit', 'build', 'land', 'hub', 'tour', 'land', 'build', 'land', 'event', 'ent'],
+    classic: Array.from({length: 42}, (_, i) => ({1: 'fbuild', 21: 'fbuild', 27: 'fent', 41: 'fent', 23: 'build', 24: 'land', 25: 'build', 26: 'land'}[i] || (i % 2 ? 'land' : 'build'))),
+    path: [[15.9, -16.4], [21, -19.7], [28, -20.1], [33.8, -16.6], [34.8, -10], [30.8, -4.9], [24, -3.6], [17.4, -2.6], [13.5, 1.2], [12.9, 7.4], [11.4, 12.4], [6, 14], [0, 13.9], [-6, 14], [-11.4, 12.6], [-12.9, 7.4], [-13.5, 1.2], [-17.6, -2.6], [-24, -3.4], [-31, -4.4], [-35.8, -9.6], [-35, -16], [-29, -20.1], [-21.6, -19.8], [-16, -16.4], [-13.1, -11.2], [-7.4, -7.9], [0, -7.6], [7.4, -7.9], [13.1, -11.2]]
+  }
+};
+function makeBoard(id) {
+  const D = BOARDS[id], P = D.path, N = D.track.length, L = D.resorts;
   const pts = [], n = P.length, STEP = 24;
   for (let i = 0; i < n; i++) for (let j = 0; j < STEP; j++) {
     const a = P[(i + n - 1) % n], b = P[i], c = P[(i + 1) % n], d = P[(i + 2) % n], t = j / STEP;
@@ -191,27 +237,37 @@ const Board = (() => {
   const total = len[pts.length];
   // Position and heading at a fractional space index.
   function at(s) {
-    let d = ((s / Config.SPACES) % 1 + 1) % 1 * total, lo = 0, hi = pts.length;
+    let d = ((s + D.shift) / N % 1 + 1) % 1 * total, lo = 0, hi = pts.length;
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (len[m] <= d) lo = m; else hi = m; }
     const a = pts[lo], b = pts[(lo + 1) % pts.length], k = (d - len[lo]) / (len[lo + 1] - len[lo]);
     return {x: lerp(a[0], b[0], k), z: lerp(a[1], b[1], k), dx: (b[0] - a[0]) / (len[lo + 1] - len[lo]), dz: (b[1] - a[1]) / (len[lo + 1] - len[lo])};
   }
   const rectDist = (r, x, z) => Math.hypot(Math.max(0, Math.abs(x - r.x) - PLOT_W / 2), Math.max(0, Math.abs(z - r.z) - PLOT_D / 2));
-  const spaces = Config.TRACK.map((type, i) => {
+  const spaces = D.track.map((type, i) => {
     const p = at(i);
-    return {i, type, x: p.x, z: p.z, dx: p.dx, dz: p.dz, near: RESORTS.filter(r => rectDist(r, p.x, p.z) < 3.4).map(r => r.i)};
+    return {i, type, x: p.x, z: p.z, dx: p.dx, dz: p.dz, near: L.filter(r => rectDist(r, p.x, p.z) < (r.reach || (r.like ? 5 : 3.4))).map(r => r.i)};
   });
-  RESORTS.forEach(r => { r.spots = spaces.filter(s => s.near.includes(r.i)).map(s => s.i); });
+  L.forEach(r => { r.spots = spaces.filter(s => s.near.includes(r.i)).map(s => s.i); });
   // The point on the plot border where an entrance at this space stands.
   function gate(ri, si) {
-    const r = RESORTS[ri], s = spaces[si];
+    const r = L[ri], s = spaces[si];
     const x = clamp(s.x, r.x - PLOT_W / 2 + 1.4, r.x + PLOT_W / 2 - 1.4), z = clamp(s.z, r.z - PLOT_D / 2 + 1.4, r.z + PLOT_D / 2 - 1.4);
     const ox = Math.abs(s.x - r.x) - PLOT_W / 2, oz = Math.abs(s.z - r.z) - PLOT_D / 2;
     if (oz >= ox) return {x, z: r.z + Math.sign(s.z - r.z) * (PLOT_D / 2 - 0.3), rot: s.z > r.z ? 0 : Math.PI};
     return {x: r.x + Math.sign(s.x - r.x) * (PLOT_W / 2 - 0.3), z, rot: s.x > r.x ? Math.PI / 2 : -Math.PI / 2};
   }
   return {at, spaces, gate, total, pts, rectDist};
-})();
+}
+const Board = {
+  id: '', all: {},
+  has: id => Object.prototype.hasOwnProperty.call(BOARDS, id),
+  use(id) {
+    if (!this.has(id)) id = 'coast'; if (id === this.id) return; const D = BOARDS[id];
+    Object.assign(this, this.all[id] || (this.all[id] = makeBoard(id)), {id}); RESORTS.length = 0; RESORTS.push(...D.resorts);
+    Config.SPACES = D.track.length; Config.HALL = D.hall; Config.TRACK = D.track; Config.TRACK_CLASSIC = D.classic;
+  }
+};
+Board.use('coast');
 
 /* ==================== 4. RULES ENGINE AND ECONOMY ====================
    Pure functions on one authoritative state. No drawing, no timers.
@@ -223,11 +279,12 @@ const CARDS = [
 ];
 const Rules = {
   newGame(o) {
+    Board.use(o.board);
     const fast = !!o.family || o.length === 'quick';
     const s = {
       v: 1, seq: 0, round: 1, turn: 0, phase: 'roll', dice: null, tourism: 1, over: null, may: {}, log: [],
       rng: (o.seed || Math.floor(Math.random() * 1e9)) >>> 0,
-      opts: {length: o.length || 'standard', win: o.win || 'rounds', family: !!o.family, credits: !!o.credits, tourists: o.tourists !== false},
+      opts: {length: o.length || 'standard', win: o.win || 'rounds', family: !!o.family, credits: !!o.credits, tourists: o.tourists !== false, board: Board.id},
       players: o.players.map((p, i) => ({i, name: String(p.name).slice(0, 14), color: p.color, piece: p.piece, ai: p.ai || '', cash: fast ? Config.FAST_CASH : Config.START_CASH, pos: 0, rep: 0, out: false, earned: 0, spent: 0})),
       resorts: RESORTS.map(() => ({owner: -1, stage: 0, ent: [], reno: 0, earned: 0, visits: 0}))
     };
@@ -494,7 +551,9 @@ const Rules = {
   },
   // Accepts only complete, consistent saves.
   valid(s) {
+    const active = Board.id;
     try {
+      if (s.opts.board !== undefined && !Board.has(s.opts.board)) return false; Board.use(s.opts.board || 'coast');
       const num = v => typeof v === 'number' && isFinite(v);
       return s.v === 1 && ['roll', 'act', 'permit', 'over', 'stay', 'sell', 'auction'].includes(s.phase) && (!s.opts.classic || Classic.valid(s)) && (s.opts.classic || !['stay', 'sell', 'auction'].includes(s.phase)) && (s.phase !== 'permit' || (!!s.permit && !!RESORTS[s.permit.r] && s.resorts[s.permit.r].owner === s.turn && Number.isInteger(s.permit.stage) && s.permit.stage > s.resorts[s.permit.r].stage && s.permit.stage <= 5 && num(s.permit.cost) && s.permit.cost >= 0)) && num(s.round) && num(s.seq) && num(s.rng) && num(s.tourism) && num(s.maxRounds) &&
         s.players.length >= 2 && s.players.length <= 6 && s.players[s.turn] && !!s.opts && !!Config.LENGTH[s.opts.length] && Array.isArray(s.log) && typeof s.may === 'object' &&
@@ -502,7 +561,7 @@ const Rules = {
           /^#[0-9a-f]{6}$/i.test(p.color) && Config.PIECES.includes(p.piece) && typeof p.name === 'string' && p.name.length <= 14 && ['', 'relaxed', 'strategic', 'tycoon'].includes(p.ai)) &&
         s.resorts.length === RESORTS.length && s.resorts.every((q, i) => Number.isInteger(q.stage) && q.stage >= 0 && q.stage <= 6 && Number.isInteger(q.owner) && q.owner >= -1 && q.owner < s.players.length &&
           num(q.reno) && q.ent.every(e => RESORTS[i].spots.includes(e))) && (s.phase !== 'over' || Array.isArray(s.over.rank));
-    } catch (e) { return false; }
+    } catch (e) { return false; } finally { Board.use(active); }
   }
 };
 
@@ -595,7 +654,7 @@ const AI = {
   forecast(s, ri, stage, gates, reno) {
     const rivals = s.players.filter(p => !p.out && p.i !== s.turn).length, left = Math.max(1, s.maxRounds - s.round);
     const night = stage >= 2 ? Rules.rate(s, ri, stage, reno).night / Rules.rate(s, ri).gates * (1 + 0.05 * clamp(gates - 1, 0, 5)) : 0;
-    return night * gates * (3.5 * rivals / 44 + (s.opts.classic ? 0 : 0.25 / 6.3)) * left;
+    return night * gates * (3.5 * rivals / Config.SPACES + (s.opts.classic ? 0 : 0.25 / 6.3)) * left;
   },
   danger(s) {                           // the largest bill the rivals can send now
     return s.resorts.reduce((m, q, i) => q.owner >= 0 && q.owner !== s.turn && q.ent.length ? Math.max(m, Rules.rate(s, i).night * 4) : m, 0);
@@ -1214,14 +1273,141 @@ const MODELS = {
 };
 MODELS.emerald.fp[5] = [-4.8, 4.6, 4.6, 6, 1.8];
 </script>
+<script id="toys">
+/* ==================== 9b. ARCHITECTURE: EIGHT TOY HOTELS OF THE BLUE BOARD ====================
+   Simple blocks and few details, like painted models on a game board. Same plan rules as in part 9. */
+const TOY = {
+  // Upswept roof: a flat eave below a steeper hip.
+  sweep(b, x, y, z, w, h, d, col, trim) { if (trim) b.box(x, y - 0.06, z, w * 0.98, 0.08, d * 0.98, trim); b.frustum(x, y, z, w, h * 0.3, d, w * 0.76, d * 0.7, col); b.hip(x, y + h * 0.3, z, w * 0.76, h * 0.7, d * 0.7, shade(col, 1.08), 0.8); },
+  // Row of blocks on a circle: centre, radius, angles, number, size of one block.
+  arc(b, cx, cz, r, a0, a1, n, fn) { const s = (a1 - a0) / n; for (let i = 0; i < n; i++) { const a = a0 + s * (i + 0.5); b.at(cx + Math.cos(a) * r, 0, cz - Math.sin(a) * r, a + Math.PI / 2, () => fn(2 * Math.sin(Math.abs(s) / 2) * r * 1.09, i)); } },
+  path(b, z0, w, col) { b.L(); b.ribbon([[0, z0], [0, 7.9]], w || 1.5, 0.05, col || 0xe9dcc0); },
+  palms(b, L, s) { for (const p of L) b.palm(p[0], p[1], s || 0.95); },
+  trees(b, L, col, s) { for (const p of L) b.tree(p[0], p[1], s || 0.8, col); },
+  people(b, n, x, z, w, d) { for (let i = 0; i < n; i++) b.person(x + (b.rnd() - 0.5) * w, z + (b.rnd() - 0.5) * d, [0xe05a4a, 0x4a90d0, 0xf0c040, 0xffffff][i % 4]); },
+  // Animals from a few blocks: body color, height of legs, neck and size.
+  beast(b, x, z, rot, k, col, leg, neck, ears) { b.at(x, 0, z, rot, () => { for (const p of [[-0.2, -0.4], [0.2, -0.4], [-0.2, 0.4], [0.2, 0.4]]) b.box(p[0], 0, p[1], 0.14, leg, 0.14, shade(col, 0.85)); b.box(0, leg, 0, 0.56, 0.52, 1.15, col); b.beam([0, leg + 0.4, 0.5], [0, leg + 0.45 + neck, 0.62 + neck * 0.18], neck ? 0.09 : 0.2, col); b.box(0, leg + 0.4 + neck, 0.8 + neck * 0.18, 0.26, 0.26, 0.42, col); if (ears) { for (const s of [-1, 1]) b.box(s * 0.32, leg + 0.35, 0.72, 0.3, 0.42, 0.06, shade(col, 0.92)); b.beam([0, leg + 0.45, 1], [0, 0.12, 1.12], 0.06, col); } }, k); },
+  model(o) { return Object.assign({frame: 0xb8c0c8, method: 'crane', shared: () => ({}), actors() {}}, o); }
+};
+const STD = {2: [0, -3.2, 8, 5, 8], 3: [-7.2, -3.6, 4, 5, 4], 4: [7.2, -3.6, 4, 5, 4], 5: [-7, 3.6, 4.4, 4.4, 5], 6: [3, 4.4, 12, 6, 2]};
+
+Object.assign(MODELS, {
+  /* ---------- Metropol Plaza: stepped New York tower in the middle of the board ---------- */
+  plaza: TOY.model({
+    fp: {2: [0, -2.4, 7, 5.4, 11.5], 3: [-7, -3.4, 4, 5, 6.4], 4: [7, -3.4, 4, 5, 6.4], 5: [-6.6, 3.6, 4.6, 4, 8], 6: [3.2, 4.8, 12, 5.4, 1.6]},
+    wild(b) { TOY.trees(b, [[-7, -5], [-3, 4], [2, -5], [6, 3], [8.4, -4], [-8, 5]]); for (let i = 0; i < 14; i++) b.rock((b.rnd() - 0.5) * 17, (b.rnd() - 0.5) * 13, 0.9 + b.rnd(), 0, 0xa7a9ac); b.flat(3, 0.03, 0, 7, 5, 0xb9b4a8); },
+    2(b) {
+      b.H = 11; const w = {ww: 0.34, wh: 0.72, sp: 0.62, glass: 0x24405f, frame: null}, c = 0xe9dcc0; let t = b.block(0, -2.4, 7, 5.2, 3, {wall: c, trim: 0xcdb98c, band: 3, plinth: 0x3a4658, win: Object.assign({skip: 1.2}, w)});
+      t = b.block(0, -2.4, 5.4, 4.2, 3, {y: t, wall: c, trim: 0xcdb98c, band: 3, win: w}); t = b.block(0, -2.4, 3.8, 3.2, 2, {y: t, wall: 0xf1e6cf, trim: gold, band: 2, win: w});
+      b.R(); b.frustum(0, t, -2.4, 3.2, 0.9, 2.7, 2.2, 1.9, 0x2f7f78); b.frustum(0, t + 0.9, -2.4, 2, 1, 1.7, 0.9, 0.8, 0x2f7f78); b.D(); b.cyl(0, t + 1.9, -2.4, 0.16, 0.02, 2.2, 6, gold, 4); b.glow(0, t + 2, -2.4, 2.4, 0xffe2a0);
+      for (const s of [-1, 1]) for (const q of [-1, 1]) { b.box(s * 3.2, 3.1, -2.4 + q * 2.3, 0.5, 0.9, 0.5, gold, 4); b.box(s * 2.4, 6.1, -2.4 + q * 1.8, 0.44, 0.8, 0.44, gold, 4); }
+      b.box(0, 1.1, 0.7, 2.8, 0.16, 1.3, 0x24405f); b.box(0, 1.26, 1.3, 2.8, 0.1, 0.08, gold, 4); b.box(0, 0.1, 0.25, 1.6, 0.95, 0.08, 0xffd98a, 2); b.glow(0, 0.9, 1.2, 2.4, 0xffd08a); for (const s of [-1.2, 1.2]) b.cyl(s, 0, 1.2, 0.06, 0.06, 1.1, 6, gold, 4);
+      TOY.path(b, 1, 2, 0xd9d3c6); b.lamp(-1.5, 3, 1.1); b.lamp(1.5, 3, 1.1); TOY.trees(b, [[-3.4, 1.4], [3.4, 1.4]], 0x5a9a4c, 0.7);
+    },
+    3(b) { this.wing(b, -7); }, 4(b) { this.wing(b, 7); },
+    wing(b, x) { b.H = 6.4; const t = b.block(x, -3.4, 3.6, 4.6, 5, {wall: 0xd8c39c, trim: 0xf4ead2, band: 3, plinth: 0x3a4658, win: {ww: 0.36, wh: 0.7, sp: 0.66, glass: 0x24405f, frame: null}}); b.R(); b.box(x, t, -3.4, 3.9, 0.3, 4.9, 0xf4ead2); b.frustum(x, t + 0.3, -3.4, 2.6, 0.8, 3.4, 1.6, 2.2, 0x2f7f78); b.D(); b.ball(x, t + 1.25, -3.4, 0.22, 8, gold, 4); b.box(x, 1, -0.9, 1.8, 0.12, 0.7, 0x24405f); b.L(); b.lamp(x, 0.2, 1.1); },
+    5(b) { b.H = 8; const t = b.block(-6.6, 3.6, 3.4, 3.2, 6, {wall: 0x3f5f86, trim: gold, band: 4, plinth: 0x2b3546, win: {ww: 0.44, wh: 0.7, sp: 0.6, glass: 0x8fc3dc, frame: null}}); b.R(); b.box(-6.6, t, 3.6, 3.7, 0.2, 3.5, gold, 4); b.box(-6.6, t + 0.2, 3.6, 2.2, 1, 2, 0x9fd6ea, 1.6); b.box(-6.6, t + 1.2, 3.6, 2.5, 0.12, 2.3, 0x24405f); b.D(); b.cyl(-6.6, t + 1.3, 3.6, 0.05, 0.02, 1.4, 5, gold, 4); },
+    6(b) { b.H = 1.6; b.X(0.1, 0.4); b.box(3.6, 0, 4.9, 4.4, 0.7, 4.6, 0xe9dcc0); b.box(3.6, 0.7, 4.9, 4.6, 0.08, 4.8, 0x9cc070); b.at(3.6, 0.72, 5.2, 0, () => { b.X(0.4, 0.55); b.pool(0, 0, 3, 1.6); b.X(0.6, 0.8); for (const x of [-1.6, 0, 1.6]) b.parasol(x, -1.3, 0xd8433b); }); b.X(0.6, 0.8); b.fountain(8, 5, 1, 6); TOY.trees(b, [[6.6, 7], [9.2, 7.2], [9.2, 2.2], [6.8, 2.4]], 0x5a9a4c, 0.7); b.flowers(8, 7, 1.4, 0.5, [0xe0483e, 0xffd34d]); b.lamp(6.4, 5, 1); TOY.people(b, 5, 7.8, 6, 3, 2.4); }
+  }),
+
+  /* ---------- The Avenue: brick towers, water tank, glass tower ---------- */
+  avenue: TOY.model({
+    fp: {2: [0, -3, 6.4, 5, 10.5], 3: [-7, -3.4, 4.4, 5, 5], 4: [7, -3.4, 4.4, 4.6, 3.6], 5: [-6.4, 4, 3.6, 3.6, 9.5], 6: [3.6, 4.4, 11, 6, 2]},
+    wild(b) { for (let i = 0; i < 12; i++) b.tree((b.rnd() - 0.5) * 17, (b.rnd() - 0.5) * 13, 0.7 + b.rnd() * 0.3); b.flat(-3, 0.03, 1, 6, 4, 0xb9b4a8); },
+    2(b) { b.H = 10.5; const w = {ww: 0.36, wh: 0.56, sp: 0.72, glass: 0x2f4a66}; let t = b.block(0, -3, 6.4, 4.8, 2, {wall: 0xe6d9bf, trim: 0xf6eddb, fh: 1.1, plinth: 0x5a5550, win: {ww: 0.5, wh: 0.7, sp: 0.95, arch: 1, skip: 1}}); t = b.block(0, -3, 6, 4.4, 6, {y: t, wall: 0x9c4a3a, trim: 0xe6d9bf, band: 6, quoin: 0xe6d9bf, win: w}); b.R(); b.box(0, t, -3, 6.5, 0.34, 4.9, 0xe6d9bf); b.box(0, t + 0.34, -3, 3.6, 1, 2.6, 0x9c4a3a);
+      b.D(); for (const p of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) b.box(-2.1 + p[0], t + 0.3, -2 + p[1], 0.08, 0.8, 0.08, 0x4a3a30); b.cyl(-2.1, t + 1.1, -2, 0.56, 0.52, 0.9, 10, wood); b.cyl(-2.1, t + 2, -2, 0.62, 0, 0.5, 10, dkwood); b.box(0, 1.25, 0, 2.4, 0.14, 1.3, 0x7a2f3c); b.box(0, 0.1, -0.55, 1.3, 1, 0.08, 0xffd98a, 2); for (const s of [-1, 1]) b.cyl(s, 0, 0.5, 0.05, 0.05, 1.25, 6, gold, 4); b.glow(0, 1, 0.6, 2, 0xffd08a); TOY.path(b, 0.4, 1.8, 0xd9d3c6); b.box(0, 0.02, 1.4, 1, 0.05, 2.6, 0x9c2f3c); b.lamp(-1.4, 2.4, 1.1); b.lamp(1.4, 2.4, 1.1); },
+    3(b) { b.H = 5; const t = b.block(-7, -3.4, 4, 4.6, 4, {wall: 0xb8785a, trim: 0xf0e2c6, band: 2, plinth: 0x5a5550, win: {ww: 0.38, wh: 0.56, sp: 0.74, glass: 0x2f4a66}}); b.R(); b.box(-7, t, -3.4, 4.5, 0.3, 5.1, 0xf0e2c6); b.D(); b.box(-8, t + 0.3, -4.2, 0.9, 0.6, 1, 0x8a8f96); b.box(-7, 1, -0.9, 3.4, 0.1, 0.6, 0x2f6b46); },
+    4(b) { b.H = 3.6; const t = b.block(7, -3.4, 4.2, 4, 2, {wall: 0xf0e6d2, trim: 0xffffff, fh: 1.2, plinth: 0x5a5550, win: {ww: 0.5, wh: 0.74, sp: 0.9, arch: 1, glass: 0x2f4a66}}); b.R(); b.box(7, t, -3.4, 4.5, 0.2, 4.3, 0xffffff); b.gable(7, t + 0.2, -3.4, 4.5, 0.9, 4.3, 0x5a6472, 'z', 0xf0e6d2); b.D(); for (let i = 0; i < 4; i++) b.cyl(5.5 + i, 0.1, -1.1, 0.13, 0.11, 2.2, 8, 0xffffff); b.box(7, 2.3, -1.2, 4.2, 0.16, 0.7, 0xffffff); },
+    5(b) { b.H = 9.5; const t = b.block(-6.4, 4, 3.2, 3.2, 8, {wall: 0x3a5a6e, plinth: 0x2b3546, trim: 0xb9d3dc, band: 1, win: {ww: 0.5, wh: 0.72, sp: 0.62, glass: 0x9ad0dc, frame: null, up: 0.12}}); b.R(); b.frustum(-6.4, t, 4, 3.2, 1.2, 3.2, 3.2, 0.4, 0x9ad0dc, 1.4); b.D(); b.cyl(-6.4, t + 1.1, 4, 0.05, 0.02, 1.3, 5, white, 4); },
+    6(b) { b.X(0.1, 0.3); b.flat(4.6, 0.03, 4.6, 9, 5.8, 0x86b563); b.X(0.3, 0.5); b.pool(3.4, 4.6, 3.2, 2.2, true, 0x4cb7d0); b.ribbon([[0.6, 7], [3.2, 6.4], [6, 4.6], [8.8, 2.2]], 0.7, 0.05, 0xe2d6bd); b.X(0.6, 0.8); b.cyl(7.4, 0, 5.8, 0.9, 0.9, 0.16, 8, 0xf4eee0); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; b.cyl(7.4 + Math.cos(a) * 0.8, 0.1, 5.8 + Math.sin(a) * 0.8, 0.05, 0.05, 1.1, 5, white); } b.cyl(7.4, 1.2, 5.8, 1.05, 0, 0.7, 8, 0x2f6b46); TOY.trees(b, [[1, 2.4], [5.6, 2.2], [9, 4], [9, 7.2], [5.2, 7.2], [1.2, 5.2]], 0x4f9a45, 0.95); b.lamp(5, 5.4, 1); TOY.people(b, 6, 5, 5.6, 7, 2.6); }
+  }),
+
+  /* ---------- Savanna Lodge: thatched roofs, tents, animals ---------- */
+  safari: TOY.model({
+    frame: 0xb98a54, fp: {2: [0, -3, 8.4, 5, 5], 3: [-7, -2.4, 4.4, 7, 2], 4: [7.2, -3.4, 4.6, 6, 2.6], 5: [-7.2, 4.8, 2.6, 2.6, 6], 6: [3.4, 4.6, 11, 6, 2]},
+    acacia(b, x, z, s) { b.beam([x, 0, z], [x + 0.2 * s, 1.5 * s, z], 0.08 * s, 0x7a5a3a); b.cyl(x + 0.2 * s, 1.4 * s, z, 1.1 * s, 0.7 * s, 0.35 * s, 9, 0x7f9a3f, 5); },
+    hut(b, x, z, r, h) { b.cyl(x, 0, z, r, r, h, 12, 0xd9a566); b.box(x, 0, z + r * 0.93, r * 0.6, h * 0.8, 0.12, 0x4a2f20); b.cyl(x, h, z, r * 1.4, r * 0.1, r * 1.15, 12, 0xc4a050); b.cyl(x, h + r * 1.1, z, r * 0.16, 0.02, 0.24, 6, 0x8a6a34); },
+    wild(b) { for (const p of [[-6, -4], [5, -5], [7, 4], [-4, 5]]) this.acacia(b, p[0], p[1], 1); for (let i = 0; i < 12; i++) b.bush((b.rnd() - 0.5) * 17, (b.rnd() - 0.5) * 13, 0.8 + b.rnd(), 0xa9a048); b.rock(0, 0, 2, 0, 0xc08a5a); },
+    2(b) { b.H = 5; const t = b.block(0, -3, 7.4, 3.8, 2, {wall: 0xd9a566, plinth: 0x8a5a3a, quoin: 0x6e4527, trim: 0x6e4527, win: {ww: 0.5, wh: 0.55, sp: 0.95, frame: 0x6e4527, skip: 1}}); b.R(); TOY.sweep(b, 0, t, -3, 9.6, 2.7, 6.2, 0xc4a050, 0x8a6a34); b.box(0, t + 2.6, -3, 4.4, 0.22, 0.5, 0x8a6a34); b.D(); TOY.sweep(b, 0, 1.7, -0.4, 3.2, 1.2, 2, 0xc4a050); for (const s of [-1.2, 1.2]) b.cyl(s, 0, 0.3, 0.1, 0.1, 1.7, 6, 0x6e4527); b.box(0, 0.1, -1.08, 1.2, 1, 0.08, 0xffd98a, 2); b.glow(0, 0.9, 0.2, 2, 0xffc873); TOY.path(b, 0.4, 1.5, 0xe6cf98); for (const p of [[-3.8, 1.4], [3.8, 1]]) this.acacia(b, p[0], p[1], 0.9); },
+    3(b) { b.H = 2; [[-7.4, -5], [-6.6, -2.4], [-7.6, 0.4]].forEach((p, i) => b.at(p[0], 0, p[1], [0.5, 0.2, 0.7][i], () => { b.F(); b.box(0, 0, 0, 2.7, 0.2, 2.2, 0x9a6a3e); b.R(); b.gable(0, 0.2, 0, 2.4, 1.6, 2.2, 0xf1e3bf, 'x', 0xe0cd9c); b.D(); b.box(0, 0.2, 1, 0.7, 0.9, 0.06, 0x6e4527); b.glow(0, 0.7, 1.2, 1, 0xffc873); })); },
+    4(b) { b.H = 2.6; b.W(); this.hut(b, 7.6, -5.4, 1.1, 1.2); this.hut(b, 5.7, -3, 1, 1.1); this.hut(b, 8, -1.4, 1.15, 1.2); },
+    5(b) { b.H = 6; b.W(); for (const p of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.beam([-7.2 + p[0] * 1.1, 0, 4.8 + p[1] * 1.1], [-7.2 + p[0] * 0.8, 3.6, 4.8 + p[1] * 0.8], 0.09, 0x6e4527); b.box(-7.2, 3.6, 4.8, 2.4, 0.16, 2.4, 0x9a6a3e); b.G(); b.box(-7.2, 3.76, 4.8, 1.5, 1, 1.5, 0xd9a566); b.windows(-7.2, 3.76, 4.8, 1.5, 1.5, 1, 1, {ww: 0.5, wh: 0.5, sp: 0.9}); b.R(); b.frustum(-7.2, 4.76, 4.8, 2.6, 1.3, 2.6, 0, 0, 0xc4a050); b.D(); for (let i = 0; i < 8; i++) b.box(-7.2, 0.3 + i * 0.42, 5.98 - i * 0.035, 0.6, 0.06, 0.08, 0x6e4527); },
+    6(b) { b.X(0.1, 0.35); b.pool(4.6, 5, 4, 2.6, true, 0x4aa9b8); b.X(0.4, 0.6); this.acacia(b, 8.8, 2.4, 1.2); this.acacia(b, 1.4, 6.6, 0.9); for (const p of [[2.6, 3.8], [6.8, 6.8], [7, 3.4]]) b.rock(p[0], p[1], 1.3, 0, 0xc08a5a); b.X(0.6, 0.82); TOY.beast(b, 8, 5.4, -1.9, 1.05, 0x8f969c, 0.55, 0, true); TOY.beast(b, 2.4, 2.6, 0.7, 1, 0xe2b04a, 1, 1.5); TOY.beast(b, 3.8, 2.2, 0.3, 0.8, 0xe2b04a, 1, 1.4); TOY.beast(b, 5.8, 7, 2.6, 0.7, 0xf2f2f0, 0.55, 0.5); }
+  }),
+
+  /* ---------- Aloha Palms: sweeping roofs on the beach ---------- */
+  palms: TOY.model({
+    frame: 0xb98a54, fp: {2: [0, -3, 8, 5, 5], 3: [-7, -3, 4, 7, 2.6], 4: [7, -4, 4.4, 4.6, 3.4], 5: [-6.8, 4.4, 3.6, 3.6, 3.6], 6: [3.4, 4.6, 11, 6, 2]},
+    wild(b) { TOY.palms(b, [[-7, -5], [-2, 3], [4, -4], [7, 5], [-6, 5], [8, -2]]); for (let i = 0; i < 8; i++) b.rock((b.rnd() - 0.5) * 17, (b.rnd() - 0.5) * 13, 0.7, 0, 0xd9c49a); },
+    2(b) { b.H = 5; const t = b.block(0, -3, 6.8, 3.6, 3, {wall: 0xf6ead0, plinth: 0xc79a5b, trim: 0x1f8f96, fh: 0.95, win: {ww: 0.46, wh: 0.54, sp: 0.95, glass: 0x3f9fb5, balc: 0x9a6a3e, skip: 1}}); b.R(); b.gable(0, t, -3, 8.6, 2.6, 5.6, 0x8a5a34, 'x', 0xc79a5b); b.box(0, t + 2.5, -3, 8.8, 0.16, 0.24, 0x5a3a28); b.gable(0, 1.5, 0, 4, 2.4, 3, 0xa66c3c, 'z', 0x1f8f96); b.D(); for (const s of [-1.6, 1.6]) b.cyl(s, 0, 1.2, 0.12, 0.1, 1.6, 7, 0x6e4527); b.box(0, 0.1, -1.1, 1.5, 1.1, 0.08, 0xffd98a, 2); b.glow(0, 1, 0.8, 2.4, 0xffc873); TOY.path(b, 1, 1.6, 0xe9d3a0); TOY.palms(b, [[-3.4, 0.8], [3.6, 0.8]]); for (const s of [-1.3, 1.3]) { b.cyl(s, 0, 3.4, 0.05, 0.07, 1.1, 5, 0x6e4527); b.ball(s, 1.2, 3.4, 0.12, 6, 0xffa23a, 2); b.glow(s, 1.2, 3.4, 1.2, 0xff9a3a); } },
+    3(b) { b.H = 2.6; [[-7.2, -5.2, 0xf28a6a], [-6.6, -2.5, 0xffd36a], [-7.4, 0.3, 0x7fd0c8]].forEach((p, i) => b.at(p[0], 0, p[1], 0.25 - i * 0.2, () => { b.block(0, 0, 2.2, 1.7, 1, {wall: p[2], plinth: wood, fh: 1.05, win: {ww: 0.4, wh: 0.5, sp: 0.8}}); b.R(); b.gable(0, 1.15, 0.1, 3, 1.2, 2.7, 0xa66c3c, 'z', p[2]); })); },
+    4(b) { b.H = 3.4; const t = b.block(7, -4, 3.8, 3.4, 2, {wall: 0x3fa7ae, plinth: wood, trim: white, win: {ww: 0.5, wh: 0.5, sp: 0.9}}); b.R(); TOY.sweep(b, 7, t, -4, 5, 1.6, 4.6, 0xa66c3c); b.D(); [0xff6f61, 0xffd34d, 0xffffff, 0x7fd0c8].forEach((c, i) => { b.box(5.6 + i * 0.94, 0.05, -1.9, 0.42, 1.3, 0.08, c); b.frustum(5.6 + i * 0.94, 1.35, -1.9, 0.42, 0.45, 0.08, 0.05, 0.06, c); }); },
+    5(b) { b.H = 3.6; b.W(); for (const p of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.cyl(-6.8 + p[0] * 1.2, 0, 4.4 + p[1] * 1.2, 0.1, 0.1, 1.2, 6, 0x6e4527); b.box(-6.8, 1.2, 4.4, 3.2, 0.14, 3.2, wood); b.box(-6.8, 1.34, 4.4, 2.2, 1, 2.2, 0xf6ead0); b.G(); b.windows(-6.8, 1.34, 4.4, 2.2, 2.2, 1, 1, {ww: 0.5, wh: 0.5, sp: 0.9, glass: 0x3f9fb5}); b.R(); TOY.sweep(b, -6.8, 2.34, 4.4, 3.6, 1.6, 3.6, 0xc4a050); b.L(); b.palm(-8.9, 6.8, 1); },
+    6(b) { b.X(0.1, 0.35); b.pool(4.4, 4.8, 5, 3, true, 0x35c4cf); b.X(0.4, 0.55); b.cyl(4.8, 0, 4.8, 0.8, 0.6, 0.3, 9, 0xf0dcae); b.at(4.8, 0.28, 4.8, 0, () => b.palm(0, 0, 0.9)); b.X(0.6, 0.8); b.cyl(8.8, 0, 6, 0.7, 0.7, 0.8, 10, wood); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; b.cyl(8.8 + Math.cos(a) * 0.75, 0.6, 6 + Math.sin(a) * 0.75, 0.05, 0.05, 0.9, 5, 0x6e4527); } b.cyl(8.8, 1.5, 6, 1.3, 0.05, 0.9, 10, 0xc4a050); for (const p of [[1, 3, 0xff6f61], [1.4, 6.8, 0xffd34d], [7.6, 2.4, 0x7fd0c8], [6.6, 7.2, 0xff6f61]]) b.parasol(p[0], p[1], p[2]); TOY.palms(b, [[9.2, 3], [2.4, 2]]); TOY.people(b, 6, 5, 6.6, 6, 1.6); }
+  }),
+
+  /* ---------- Belle Fleur: French town palace ---------- */
+  belle: TOY.model({
+    frame: 0xc9b58a, fp: {2: [0, -3, 7.4, 5, 7], 3: [-7, -3.2, 4.4, 4.6, 5], 4: [7, -3.2, 4.4, 4.6, 5], 5: [-7.2, 3.8, 3.2, 3.2, 7.4], 6: [3.2, 4.6, 11, 6, 1.6]},
+    wild(b) { TOY.trees(b, [[-7, -4], [-3, 5], [4, -5], [7, 3], [0, -2]], 0x7fb45a); b.flowers(0, 0, 14, 10, [0xf2a0b6, 0xffffff, 0xb99ae0]); },
+    house(b, x, z, w, d, fl, o) { const t = b.block(x, z, w, d, fl, Object.assign({wall: 0xf4ead6, plinth: 0xcfc4a8, trim: 0xffffff, quoin: 0xffffff, win: {ww: 0.38, wh: 0.62, sp: 0.8, glass: 0x4a6f8f, shutter: 0x8fb0c8, skip: 1}}, o)); b.R(); b.box(x, t, z, w + 0.4, 0.14, d + 0.4, 0xffffff); b.frustum(x, t + 0.14, z, w + 0.2, 1.3, d + 0.2, w - 0.7, d - 0.7, 0x52658a); b.box(x, t + 1.44, z, w - 0.6, 0.12, d - 0.6, 0xc9d3e0); b.G(); const n = Math.max(1, Math.floor(w / 1.3)); for (let i = 0; i < n; i++) { const u = x - w / 2 + w * (i + 0.5) / n; b.box(u, t + 0.3, z + d / 2 - 0.1, 0.5, 0.7, 0.4, 0xffffff); b.box(u, t + 0.4, z + d / 2 + 0.11, 0.3, 0.46, 0.02, 0x4a6f8f, 1.4); b.gable(u, t + 1, z + d / 2 - 0.1, 0.66, 0.26, 0.5, 0x52658a, 'z', 0xffffff); } return t; },
+    2(b) { b.H = 7; const t = this.house(b, 0, -3, 7, 4.2, 3); b.W(); b.box(0, 0.1, -0.7, 2.4, 3.3, 0.7, 0xf4ead6); b.G(); b.windows(0, 1.1, -0.7, 2.4, 0.7, 2, 1, {sides: 'f', ww: 0.44, wh: 0.6, sp: 0.8, arch: 1, balc: 0x2c3440}); b.R(); b.gable(0, 3.4, -0.7, 2.8, 0.8, 1, 0xffffff, 'z', 0xf4ead6); b.dome(0, t + 1.5, -3, 1.2, 1.2, 12, 0x52658a); b.D(); b.cyl(0, t + 2.7, -3, 0.2, 0.16, 0.5, 8, 0xffffff); b.ball(0, t + 3.3, -3, 0.16, 7, gold, 4); b.box(0, 0.1, -0.33, 0.9, 0.9, 0.06, 0xffd98a, 2); b.box(0, 1.1, 0.05, 1.8, 0.1, 0.9, 0xd8697c); b.glow(0, 0.8, 0.3, 2, 0xffd08a); TOY.path(b, 0.2, 1.6, 0xeadfc6); for (const s of [-1.3, 1.3]) for (const z of [1.4, 3, 4.6]) b.cypress(s, z, 0.5); },
+    3(b) { b.H = 5; this.house(b, -7, -3.2, 3.8, 3.8, 2); }, 4(b) { b.H = 5; this.house(b, 7, -3.2, 3.8, 3.8, 2); },
+    5(b) { b.H = 7.4; b.W(); b.cyl(-7.2, 0, 3.8, 1.5, 1.45, 4.2, 14, 0xf4ead6); b.cyl(-7.2, 2, 3.8, 1.56, 1.56, 0.12, 14, 0xffffff); b.G(); for (let j = 0; j < 2; j++) for (let i = 0; i < 7; i++) b.at(-7.2, 0.7 + j * 2, 3.8, i / 7 * TAU, () => { b.box(0, 0, 1.44, 0.5, 0.84, 0.1, 0xffffff); b.box(0, 0.06, 1.5, 0.36, 0.7, 0.03, 0x4a6f8f, 1.5); }); b.R(); b.cyl(-7.2, 4.2, 3.8, 1.75, 1.7, 0.16, 14, 0xffffff); b.cyl(-7.2, 4.36, 3.8, 1.7, 0.05, 2.7, 14, 0x52658a); b.D(); b.ball(-7.2, 7.1, 3.8, 0.13, 6, gold, 4); },
+    6(b) { b.X(0.1, 0.3); b.flat(4.6, 0.03, 4.6, 9.4, 5.8, 0x9cc96e); b.flat(4.6, 0.045, 4.6, 0.9, 5.8, 0xeadfc6); b.flat(4.6, 0.05, 4.6, 9.4, 0.9, 0xeadfc6); b.X(0.4, 0.6); b.fountain(4.6, 4.6, 1.1, 8); for (const p of [[2.2, 2.9], [7, 2.9], [2.2, 6.4], [7, 6.4]]) { b.hedge(p[0], p[1] - 0.8, 2.6, 0.25, 0.3); b.hedge(p[0], p[1] + 0.8, 2.6, 0.25, 0.3); b.flowers(p[0], p[1], 2.2, 1.1, [0xe0483e, 0xf2a0b6, 0xffffff]); } b.X(0.6, 0.8); for (const p of [[0.6, 2], [8.9, 2], [8.9, 7.2], [0.6, 7.2]]) b.cypress(p[0], p[1], 0.7); TOY.people(b, 5, 4.6, 4.6, 7, 0.6); }
+  }),
+
+  /* ---------- Southern Cross: a wide curve with a sail roof ---------- */
+  cross: TOY.model({
+    frame: 0xc98a5a, fp: {2: [0, -3.8, 7.6, 4.4, 4.4], 3: [-7, -1.4, 4.6, 5, 3.4], 4: [7, -1.4, 4.6, 5, 3.4], 5: [-6.6, 4.8, 4.4, 4, 4], 6: [3.4, 4.8, 10, 5.4, 2]},
+    gum(b, x, z, s) { b.beam([x, 0, z], [x + 0.15, 1.5 * s, z], 0.06 * s, 0xe6dccb); b.ball(x + 0.15, 1.8 * s, z, 0.6 * s, 7, 0x8aa66a, 5, 0.7); },
+    wild(b) { b.rock(0, -1, 5, 0, 0xb5532f); b.rock(2, -0.4, 3.4, 0, 0xc0603a); for (const p of [[-6, -4], [6, 4], [-5, 5], [7, -5]]) this.gum(b, p[0], p[1], 1); for (let i = 0; i < 10; i++) b.bush((b.rnd() - 0.5) * 17, (b.rnd() - 0.5) * 13, 0.8, 0xa3a860); },
+    bow(b, a0, a1, n, fl) { TOY.arc(b, 0, 7, 10.6, a0, a1, n, (w, i) => { const t = b.block(0, 0, w, 2.8, fl, {wall: 0xc8613c, base: 0xe9c9a0, plinth: 0x8a4a30, trim: 0xf4e3c4, win: {ww: 0.56, wh: 0.56, sp: 0.9, glass: 0x35566e, sides: 'fb'}}); b.R(); b.box(0, t, 0, w * 1.06, 0.2, 3.5, 0xf4e3c4); b.box(0, t + 0.2, 0, w * 0.98, 0.16, 2.2, 0x9c4326); }); },
+    2(b) { b.H = 4.4; this.bow(b, 1.17, 1.97, 4, 3); b.D(); b.box(0, 1.2, -1.6, 2.6, 0.14, 1.6, 0xf4e3c4); for (const s of [-1.1, 1.1]) b.cyl(s, 0, -1, 0.08, 0.08, 1.2, 6, 0x8a4a30); b.box(0, 0.12, -2.1, 1.4, 1, 0.08, 0xffd98a, 2); b.glow(0, 0.9, -1.2, 2.2, 0xffc873); TOY.path(b, -1.4, 1.5, 0xe8c9a0); this.gum(b, -2.6, 0, 1); this.gum(b, 2.6, 0, 1); },
+    3(b) { b.H = 3.4; this.bow(b, 1.99, 2.55, 3, 2); }, 4(b) { b.H = 3.4; this.bow(b, 0.59, 1.15, 3, 2); },
+    5(b) { b.H = 4; b.F(); b.box(-6.6, 0, 4.8, 4, 0.2, 3.4, 0xd9c4a0); b.W(); b.box(-6.6, 0.2, 4.6, 2.6, 1.1, 2, 0x35566e, 1.5); b.R(); for (let i = 0; i < 3; i++) { const x = -7.7 + i * 1.15, h = 3.6 - Math.abs(i - 1) * 0.7; b.tri([x - 0.9, 0.3, 6.4], [x + 0.9, 0.3, 6.4], [x, h, 4.4], 0xffffff, 0, b.ph(2)); b.tri([x + 0.9, 0.3, 6.4], [x + 0.5, 0.3, 3.2], [x, h, 4.4], 0xe9e4d8, 0, b.ph(2)); b.tri([x - 0.5, 0.3, 3.2], [x - 0.9, 0.3, 6.4], [x, h, 4.4], 0xe9e4d8, 0, b.ph(2)); b.tri([x + 0.5, 0.3, 3.2], [x - 0.5, 0.3, 3.2], [x, h, 4.4], 0xf4f0e6, 0, b.ph(2)); } b.glow(-6.6, 1, 6, 2, 0xffd9a0); },
+    6(b) { b.X(0.1, 0.35); b.pool(3.6, 4.8, 4, 2.2, false, 0x35b9d6); b.X(0.4, 0.6); b.rock(8, 5.4, 3, 0, 0xb5532f); b.rock(8.8, 4.4, 2, 0, 0xc0603a); this.gum(b, 6.6, 7, 1); this.gum(b, 1, 2.8, 0.9); b.X(0.6, 0.82); for (const p of [[6.6, 3, -0.6], [7.2, 1.8, 0.4]]) b.at(p[0], 0, p[1], p[2], () => { b.box(0, 0, 0.1, 0.4, 0.14, 0.6, 0x8a5a34); b.frustum(0, 0.14, -0.05, 0.5, 0.8, 0.5, 0.26, 0.26, 0xa9713f); b.box(0, 0.92, 0.1, 0.22, 0.24, 0.36, 0xa9713f); for (const s of [-0.07, 0.07]) b.box(s, 1.14, 0, 0.06, 0.24, 0.05, 0x8a5a34); b.beam([0, 0.16, -0.3], [0, 0.08, -1], 0.07, 0x8a5a34); }); for (const x of [2.2, 5]) b.parasol(x, 6.8, 0xffd34d); TOY.people(b, 5, 3.4, 6.9, 4, 0.8); }
+  }),
+
+  /* ---------- Maharani Palace: domes, arches, four towers ---------- */
+  maharani: TOY.model({
+    frame: 0xc9a26a, fp: {2: [0, -3, 7.6, 5.4, 6.6], 3: [-7, -3.4, 4, 4.4, 4], 4: [7, -3.4, 4, 4.4, 4], 5: [0, -3, 17, 8, 6], 6: [0.4, 4.6, 16, 5.6, 1.6]},
+    wild(b) { TOY.palms(b, [[-7, -4], [6, -5], [7, 5], [-5, 5]]); for (let i = 0; i < 9; i++) b.rock((b.rnd() - 0.5) * 17, (b.rnd() - 0.5) * 13, 0.9, 0, 0xd0a070); b.flowers(0, 1, 12, 8, [0xf0a040, 0xe0587a]); },
+    kiosk(b, x, y, z, r) { for (const p of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.cyl(x + p[0] * r * 0.7, y, z + p[1] * r * 0.7, r * 0.12, r * 0.12, r * 1.2, 6, 0xf6e6d2); b.box(x, y + r * 1.2, z, r * 2.1, r * 0.16, r * 2.1, 0xf6e6d2); b.dome(x, y + r * 1.36, z, r * 0.8, r * 1.2, 10, 0xe8b04a, 4, true); },
+    2(b) { b.H = 6.6; const t = b.block(0, -3, 7, 4.6, 2, {wall: 0xd98a78, plinth: 0xf0dcc0, trim: 0xf6e6d2, fh: 1.3, quoin: 0xf6e6d2, win: {ww: 0.5, wh: 0.66, sp: 1, arch: 1, frame: 0xf6e6d2, glass: 0x3a6a86, skip: 1.5}}); b.W(); b.box(0, 0.1, -0.7, 2.6, 3.2, 0.6, 0xe39a86); b.D(); b.box(0, 0.1, -0.36, 1.5, 1.5, 0.06, 0xffd98a, 2); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI, c = (i + 1) / 8 * Math.PI; b.tri([0, 1.6, -0.33], [Math.cos(a) * 0.75, 1.6 + Math.sin(a) * 0.8, -0.33], [Math.cos(c) * 0.75, 1.6 + Math.sin(c) * 0.8, -0.33], 0xffd98a, 2, b.ph(2)); } b.glow(0, 1.2, 0, 2.4, 0xffc873); b.R(); b.box(0, t, -3, 7.3, 0.2, 4.9, 0xf6e6d2); b.cyl(0, t + 0.2, -3, 1.5, 1.5, 0.7, 14, 0xf6e6d2); b.dome(0, t + 0.9, -3, 1.45, 2.3, 14, 0x2f9a94, 0, true); b.cyl(0, t + 3.1, -3, 0.07, 0.01, 0.8, 6, gold, 4); for (const s of [-1, 1]) for (const z of [-4.7, -1.3]) this.kiosk(b, s * 2.8, t + 0.2, z, 0.52); TOY.path(b, 0, 1.8, 0xf0dcc0); },
+    pav(b, x) { b.H = 4; const t = b.block(x, -3.4, 3.4, 3.4, 1, {wall: 0xe39a86, plinth: 0xf0dcc0, trim: 0xf6e6d2, fh: 1.7, quoin: 0xf6e6d2, win: {ww: 0.5, wh: 0.8, sp: 1, arch: 1, frame: 0xf6e6d2, glass: 0x3a6a86}}); b.R(); b.box(x, t, -3.4, 3.7, 0.16, 3.7, 0xf6e6d2); b.dome(x, t + 0.16, -3.4, 0.95, 1.5, 12, 0xe8b04a, 4, true); b.cyl(x, t + 1.6, -3.4, 0.05, 0.01, 0.5, 5, gold, 4); },
+    3(b) { this.pav(b, -7); }, 4(b) { this.pav(b, 7); },
+    5(b) { b.H = 6; for (const s of [-1, 1]) for (const z of [-7, 0.7]) { b.W(); b.cyl(s * 4.55, 0, z, 0.46, 0.34, 4, 10, 0xf6e6d2); b.cyl(s * 4.55, 1.9, z, 0.52, 0.52, 0.12, 10, 0xd98a78); b.R(); b.cyl(s * 4.55, 4, z, 0.6, 0.6, 0.14, 10, 0xd98a78); b.dome(s * 4.55, 4.5, z, 0.42, 0.8, 9, 0x2f9a94, 0, true); for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + 0.78; b.cyl(s * 4.55 + Math.cos(a) * 0.36, 4.1, z + Math.sin(a) * 0.36, 0.05, 0.05, 0.42, 5, 0xf6e6d2); } b.D(); b.glow(s * 4.55, 4.4, z, 1.4, 0xffd08a); } },
+    6(b) { b.X(0.1, 0.35); for (const s of [-1, 1]) { b.pool(s * 3.2, 4.6, 3, 1.2, false, 0x39b3c9); b.flat(s * 7.6, 0.03, 4.8, 4, 4.6, 0x9cc070); } b.X(0.4, 0.6); for (const s of [-1, 1]) { for (const x of [2.2, 4.2]) b.spray(s * x, 0.2, 4.6, 0, 2, 0, 16, 0.8, -5, 0.11, 0xdff6ff, 0.2); for (const x of [1.9, 3.3, 4.7]) for (const z of [3.4, 5.8]) b.cypress(s * x, z, 0.42); this.kiosk(b, s * 7.6, 0, 5, 0.9); b.flowers(s * 7.6, 7, 3.4, 0.5, [0xf0a040, 0xe0587a, 0xffffff]); } b.X(0.6, 0.82); TOY.beast(b, 5.8, 7, -1.5, 0.95, 0x8f969c, 0.55, 0, true); b.box(5.75, 1.02, 7, 0.9, 0.12, 0.66, 0xd8433b); TOY.palms(b, [[9.2, 2.6], [-9.2, 2.6]], 0.85); TOY.people(b, 5, 0, 6.6, 7, 1); }
+  }),
+
+  /* ---------- Hinode Garden: white castle walls, dark upswept roofs, pagoda ---------- */
+  hinode: TOY.model({
+    frame: 0xb98a54, fp: {2: [0, -3, 8, 6, 7.4], 3: [-7, -3, 4.2, 6, 2.4], 4: [7, -3.6, 4.6, 4.6, 2.8], 5: [-7, 4.2, 3.4, 3.4, 7], 6: [3.4, 4.6, 11, 6, 1.8]},
+    wild(b) { TOY.trees(b, [[-6, -4], [3, -5], [7, 3], [-3, 5]], 0xf4b3ca); for (const p of [[-8, 1], [5, 5], [8, -4]]) b.bamboo(p[0], p[1], 1); for (let i = 0; i < 6; i++) b.rock((b.rnd() - 0.5) * 16, (b.rnd() - 0.5) * 12, 1); },
+    2(b) { b.H = 7.4; const R = 0x3a4a5e, w = {ww: 0.42, wh: 0.46, sp: 0.82, frame: 0x5a3a28, glass: 0xf0dca8}; b.F(); b.frustum(0, 0, -3, 8, 0.8, 5.8, 7.2, 5, 0x9a9488); let y = 0.8; [[6.6, 4.4, 1.3], [4.8, 3.2, 1.2], [3, 2.1, 1.1]].forEach((q, i) => { b.W(); b.box(0, y, -3, q[0], q[2], q[1], 0xfaf6ea); b.G(); b.windows(0, y, -3, q[0], q[1], 1, q[2], Object.assign({up: 0.35, skip: i ? 0 : 1}, w)); y += q[2]; b.R(); TOY.sweep(b, 0, y, -3, q[0] + 2, i === 2 ? 1.5 : 0.95, q[1] + 1.8, R, 0xc8483e); y += i === 2 ? 1.5 : 0.62; }); b.D(); for (const s of [-1, 1]) b.beam([s * 1.1, y - 0.1, -3], [s * 1.4, y + 0.35, -3], 0.09, gold, 4); b.stairs(0, 0, 1.6, 5, 0xb5afa3); b.box(0, 0.8, -0.76, 1.2, 0.95, 0.08, 0xffd98a, 2); b.glow(0, 1.2, 0, 2, 0xffc873); TOY.path(b, 0.8, 1.4, 0xd9d3c0); for (const s of [-1, 1]) { b.cyl(s * 1.2, 0, 3.6, 0.12, 0.1, 1.9, 8, 0xc8483e); } b.box(0, 1.9, 3.6, 3.2, 0.18, 0.26, 0x2b3546); b.box(0, 1.5, 3.6, 2.5, 0.1, 0.16, 0xc8483e); TOY.trees(b, [[-4.4, 1.2], [4.2, 1]], 0xf4b3ca, 0.9); },
+    house(b, x, z, w, d, rot) { b.at(x, 0, z, rot, () => { b.F(); b.box(0, 0, 0, w + 0.6, 0.25, d + 0.6, 0x9a6a3e); b.W(); b.box(0, 0.25, 0, w, 1.05, d, 0xfaf6ea); b.G(); b.windows(0, 0.25, 0, w, d, 1, 1.05, {ww: 0.5, wh: 0.6, sp: 0.75, frame: 0x5a3a28, glass: 0xf0dca8, up: 0.2}); b.R(); TOY.sweep(b, 0, 1.3, 0, w + 1.2, 1.1, d + 1.2, 0x3a4a5e, 0xc8483e); }); },
+    3(b) { b.H = 2.4; this.house(b, -7.2, -5, 2.4, 1.8, 0); this.house(b, -7, -1.4, 2.4, 1.8, 0.15); }, 4(b) { b.H = 2.8; this.house(b, 7, -4.4, 3.4, 2.4, 0); b.L(); b.pool(7, -1.4, 2.6, 1.4, true, 0x6cc8d0); b.spray(7, 0.25, -1.4, 0, 0.5, 0, 18, 2.4, 0, 0.5, 0xffffff, 0.8); b.rock(5.4, -1, 0.9); b.bamboo(9.2, -1.6, 0.9); },
+    5(b) { b.H = 7; let y = 0.2; b.F(); b.box(-7, 0, 4.2, 3.2, 0.2, 3.2, 0x9a9488); for (let i = 0; i < 4; i++) { const w = 2 - i * 0.26; b.W(); b.box(-7, y, 4.2, w, 0.9, w, 0xc8483e); b.G(); b.windows(-7, y, 4.2, w, w, 1, 0.9, {ww: 0.36, wh: 0.4, sp: 0.6, glass: 0xf0dca8}); y += 0.9; b.R(); b.frustum(-7, y, 4.2, w + 1.4, 0.42, w + 1.4, w * 0.8, w * 0.8, 0x3a4a5e); y += 0.36; } b.D(); b.frustum(-7, y, 4.2, 1.1, 0.5, 1.1, 0, 0, 0x3a4a5e); b.cyl(-7, y + 0.4, 4.2, 0.06, 0.02, 1.2, 6, gold, 4); },
+    6(b) { b.X(0.1, 0.35); b.pool(4.6, 4.8, 5.2, 2.6, true, 0x3f9fae); b.X(0.45, 0.65); const A = []; for (let i = 0; i <= 8; i++) { const k = i / 8; A.push([4.6, 0.25 + Math.sin(k * Math.PI) * 0.7, 2 + k * 5.6]); } for (let i = 1; i < A.length; i++) for (const s of [-0.4, -0.2, 0, 0.2, 0.4]) b.beam([A[i - 1][0] + s, A[i - 1][1], A[i - 1][2]], [A[i][0] + s, A[i][1], A[i][2]], 0.11, 0xc8483e); for (const s of [-0.5, 0.5]) b.path(A.map(p => [p[0] + s, p[1] + 0.5, p[2]]), 0.05, 0xc8483e); b.X(0.6, 0.82); TOY.trees(b, [[1.2, 2.6], [8.8, 3], [8.6, 7], [1.2, 6.8]], 0xf4b3ca, 0.95); for (const p of [[2.4, 3], [6.8, 7], [7, 2.8]]) b.rock(p[0], p[1], 1.1); for (let i = 0; i < 6; i++) b.ball(3 + b.rnd() * 3.6, 0.16, 4 + b.rnd() * 1.6, 0.1, 5, i % 2 ? 0xff7a3a : 0xffffff, 0, 0.5); b.lamp(2.4, 6.8, 0.6, 0xffe2a0); }
+  })
+});
+</script>
 <script id="world-code">
 /* ==================== 10. WORLD: LANDSCAPE, ROAD, VEHICLES ==================== */
 const plotDist = (x, z) => { let d = 1e9; for (const r of RESORTS) d = Math.min(d, Board.rectDist(r, x, z)); return d; };
-const roadDist = (() => { const P = Board.pts.filter((p, i) => i % 6 === 0); return (x, z) => { let d = 1e9; for (const p of P) { const q = (p[0] - x) * (p[0] - x) + (p[1] - z) * (p[1] - z); if (q < d) d = q; } return Math.sqrt(d); }; })();
+const roadDist = (x, z) => { const B = Board.all[Board.id], P = B.rough || (B.rough = B.pts.filter((p, i) => i % 6 === 0)); let d = 1e9; for (const p of P) { const q = (p[0] - x) * (p[0] - x) + (p[1] - z) * (p[1] - z); if (q < d) d = q; } return Math.sqrt(d); };
 const wob = (x, z) => Math.sin(x * 0.9 + z * 0.35) * 0.5 + Math.sin(z * 1.1 - x * 0.42) * 0.35 + Math.sin(x * 2.3 + z * 1.7) * 0.22;
 const HILLS = [[-25, -36, 14, 7], [-15, -37, 9, 5.5], [-37, -35, 11, 6], [-48, -27, 8, 6], [-57, -33, 7, 7], [-2, -37, 5, 7], [12, -39, 4.5, 6], [28, -37, 5, 8], [45, -33, 5, 7], [56, -19, 3, 6], [61, 15, 2.6, 5], [48, 18, 2, 5], [-58, 18, 3, 6], [-46, 20, 2, 5]];
-const HALL_AT = [-38.6, -12.5, 0.48], BANK_AT = [2.15, 13.8];
+// Places of bank, town hall and station, half size of the view, centre of the view.
+const PLACES = {
+  coast: {hall: [-38.6, -12.5, 0.48], bank: [2.15, 13.8], station: [0, 14.6], view: [63, 36, 1.5]},
+  blue: {hall: [-26, -12.4, 0], bank: [25.4, -11.8], station: [25.4, -11.4], view: [45, 45, -1]}
+};
+let HALL_AT = PLACES.coast.hall, BANK_AT = PLACES.coast.bank;
+const SLAB = {x: 41, z0: -42, z1: 36.5};              // size of the blue board
 function groundH(x, z) {
+  if (Board.id === 'blue') return 0;
   const e = Math.min(67 - Math.abs(x) - Math.max(0, Math.abs(z + 5) - 26) * 0.7, z + 45, 29.6 - z) + wob(x * 0.6, z * 0.6) * 1.1;
   if (e < 0) return Math.max(-3, -0.12 + e * 0.55);
   let h = 0; for (const g of HILLS) { const d = ((x - g[0]) * (x - g[0]) + (z - g[1]) * (z - g[1])) / (g[3] * g[3]); if (d < 6) h += g[2] * Math.exp(-d) * (1 + 0.22 * wob(x * 1.2, z * 1.2)); }
@@ -1270,9 +1456,12 @@ const Atlas = {
     Object.keys(this.icons).forEach((k, i) => { const x = i % 4 * 256, y = Math.floor(i / 4) * 170; this.cell[k] = [x, y, 256, 170];
       const R = (a, r, f) => { g.fillStyle = f; g.beginPath(); const p = [x + a, y + a, 256 - 2 * a, 170 - 2 * a]; g.moveTo(p[0] + r, p[1]); g.arcTo(p[0] + p[2], p[1], p[0] + p[2], p[1] + p[3], r); g.arcTo(p[0] + p[2], p[1] + p[3], p[0], p[1] + p[3], r); g.arcTo(p[0], p[1] + p[3], p[0], p[1], r); g.arcTo(p[0], p[1], p[0] + p[2], p[1], r); g.fill(); }; R(3, 26, '#14284b'); R(8, 22, this.colors[k]); R(18, 14, '#fff8e6');
       g.save(); g.translate(x + 29, y + 19); g.scale(2.06, 2.06); g.lineCap = g.lineJoin = 'round'; if (typeof Path2D !== 'undefined') Pics[k].forEach(s => { const p = new Path2D(s[0]); if (s[1]) { g.fillStyle = s[1]; g.fill(p); } if (s[2]) { g.strokeStyle = s[2]; g.lineWidth = s[3]; g.stroke(p); } }); g.restore(); });
-    RESORTS.forEach((r, i) => { const x = i % 2 * 512, y = 512 + Math.floor(i / 2) * 100; this.cell[r.id] = [x, y, 512, 96]; g.fillStyle = '#12233f'; g.fillRect(x, y, 512, 96); g.strokeStyle = '#d9ae4f'; g.lineWidth = 6; g.strokeRect(x + 8, y + 8, 496, 80); g.fillStyle = '#f7efdc'; g.font = '600 50px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(r.name, x + 256, y + 50, 460); });
-    this.cell.bank = this.cell.hub; g.restore(); this.signs();
+    this.cell.bank = this.cell.hub; g.restore(); this.plates();
   },
+  // Name plates of the active board, always at the same places.
+  plates() { const g = this.cv.getContext('2d'); g.save(); g.scale(2, 2);
+    RESORTS.forEach((r, i) => { const x = i % 2 * 512, y = 512 + Math.floor(i / 2) * 100; this.cell[r.id] = [x, y, 512, 96]; g.fillStyle = '#12233f'; g.fillRect(x, y, 512, 96); g.strokeStyle = '#d9ae4f'; g.lineWidth = 6; g.strokeRect(x + 8, y + 8, 496, 80); g.fillStyle = '#f7efdc'; g.font = '600 50px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(r.name, x + 256, y + 50, 460); });
+    g.restore(); this.signs(); },
   // The two marker signs change with the language.
   signs() { this.lang = Settings.lang; const g = this.cv.getContext('2d'); g.save(); g.scale(2, 2); [['signBank', '#8a6414', UI.t('bankF')], ['signHall', '#234a86', UI.t('hallF')]].forEach((q, i) => { const x = 512 + i * 256, y = 912; this.cell[q[0]] = [x, y, 256, 96]; g.fillStyle = q[1]; g.fillRect(x, y, 256, 96); g.strokeStyle = '#fffaf0'; g.lineWidth = 5; g.strokeRect(x + 7, y + 7, 242, 82); g.fillStyle = '#fffaf0'; g.font = '700 46px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(q[2], x + 128, y + 50, 220); }); g.restore(); GL.texture(this.cv); },
   // Textured rectangle: centre, right vector, up vector.
@@ -1304,15 +1493,7 @@ const World = {
   mk(fn, seed) { const b = new Builder(seed || 3); fn(b); return GL.mesh(b); },
   *build() {                               // a generator keeps the loading screen alive
     Atlas.build(); yield 0.05;
-    this.terrain = this.mk(b => { const S = 1.25; for (let x = -76; x < 76; x += S) for (let z = -50; z < 46; z += S) { const P = (a, c) => [a, groundH(a, c), c], a = P(x, z + S), c = P(x + S, z + S), d = P(x + S, z), e = P(x, z); if (Math.max(a[1], c[1], d[1], e[1]) <= -2.9) continue; for (const t of [[a, c, d], [a, d, e]]) { const mx = (t[0][0] + t[1][0] + t[2][0]) / 3, mz = (t[0][2] + t[1][2] + t[2][2]) / 3, h = (t[0][1] + t[1][1] + t[2][1]) / 3, sl = Math.max(Math.abs(t[0][1] - t[1][1]), Math.abs(t[1][1] - t[2][1]), Math.abs(t[0][1] - t[2][1])) / S; b.tri(t[0], t[1], t[2], groundC(mx, mz, h, sl), 0, 0); } } }); yield 0.2;
-    this.sea = this.mk(b => { for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) b.flat(i * 90 + 45, -0.42, j * 90 + 45, 90, 90, 0x2a93ab, 3); });
-    this.road = this.mk(b => { const P = Board.pts.concat([Board.pts[0], Board.pts[1]]); b.ribbon(P, 3.7, 0.035, 0xe9dfc8); b.ribbon(P, 3.2, 0.05, 0x5b6068); for (let i = 0; i < 88; i++) { const a = Board.at(i / 2 + 0.25); b.at(a.x, 0.062, a.z, Math.atan2(a.dx, a.dz), () => { for (const s of [-1.42, 1.42]) b.flat(s, 0, 0, 0.07, 1.4, 0xf4ecd8); }); } });
-    [this.decals, this.decalsClassic] = [Config.TRACK, Config.TRACK_CLASSIC].map(track => Atlas.mesh(a => { Board.spaces.forEach(s => { const f = s.dx > 0.001 || Math.abs(s.dx) < 0.3 ? 1 : -1; let u = [s.dx, 0, s.dz]; if (u[0] < -0.35) u = [-u[0], 0, -u[2]]; else if (Math.abs(u[0]) <= 0.35 && u[2] < 0) u = [-u[0], 0, -u[2]]; const v = [u[2], 0, -u[0]]; Atlas.quad(a, track[s.i], [s.x, 0.075, s.z], u.map(q => q * 1.72), v.map(q => q * 1.15)); }); }));
-    yield 0.3;
-    this.props = this.mk(b => this.decorate(b), 11); this.stationMesh = this.mk(b => this.station(b), 5);
-    this.civic = [b => { this.bank(b); this.marker(b, -0.5, [0xe8b93c, 0xfffaf0, 0x8a6414]); }, b => { this.hall(b); this.marker(b, Config.HALL - 0.5, [0x2f6fc4, 0xfffaf0, 0x234a86]); }].map((f, i) => this.mk(f, 8 + i));
-    this.civicSigns = Atlas.mesh(a => { this.markerSign(a, -0.5, 'signBank'); this.markerSign(a, Config.HALL - 0.5, 'signHall'); });
-    this.coin = this.mk(b => { for (const s of [1, -1]) for (let i = 0; i < 24; i++) { const a = i / 24 * TAU, c = (i + 1) / 24 * TAU, P = (g, q, z) => [Math.cos(g) * q, Math.sin(g) * q, z]; b.tri(P(0, 0, s * 0.09), P(a, 0.62, s * 0.09), P(c, 0.62, s * 0.09), 0xf4c94f, 4, 0); if (s > 0) b.quad(P(a, 0.62, 0.09), P(c, 0.62, 0.09), P(c, 0.62, -0.09), P(a, 0.62, -0.09), 0xc8932b, 4, 0); } for (const z of [0.1, -0.1]) { const E = []; for (let i = 0; i <= 10; i++) { const a = 0.8 + i / 10 * (TAU - 1.6); E.push([(0.06 + Math.cos(a) * 0.3) * Math.sign(z), Math.sin(a) * 0.32, z]); } b.path(E, 0.045, 0x8a6414); for (const y of [0.09, -0.09]) b.beam([-0.4 * Math.sign(z), y, z], [0.1 * Math.sign(z), y, z], 0.04, 0x8a6414); } }); yield 0.4;
+    this.coin = this.mk(b => { for (const s of [1, -1]) for (let i = 0; i < 24; i++) { const a = i / 24 * TAU, c = (i + 1) / 24 * TAU, P = (g, q, z) => [Math.cos(g) * q, Math.sin(g) * q, z]; b.tri(P(0, 0, s * 0.09), P(a, 0.62, s * 0.09), P(c, 0.62, s * 0.09), 0xf4c94f, 4, 0); if (s > 0) b.quad(P(a, 0.62, 0.09), P(c, 0.62, 0.09), P(c, 0.62, -0.09), P(a, 0.62, -0.09), 0xc8932b, 4, 0); } for (const z of [0.1, -0.1]) { const E = []; for (let i = 0; i <= 10; i++) { const a = 0.8 + i / 10 * (TAU - 1.6); E.push([(0.06 + Math.cos(a) * 0.3) * Math.sign(z), Math.sin(a) * 0.32, z]); } b.path(E, 0.045, 0x8a6414); for (const y of [0.09, -0.09]) b.beam([-0.4 * Math.sign(z), y, z], [0.1 * Math.sign(z), y, z], 0.04, 0x8a6414); } }); yield 0.2;
     // Vehicles, machines and people
     this.v = {}; for (const k of Config.PIECES.concat(['jeep', 'van', 'kei', 'coach', 'pink', 'truck', 'mixer'])) this.v[k] = this.mk(b => VEHICLES[k](b));
     this.v.boat = this.mk(b => { boatMesh(b, 0xffffff, ''); b.box(0, 0.24, 0.4, 0.4, 0.2, 0.3, wood); }); this.v.barge = this.mk(b => { b.frustum(0, 0, 0, 1.4, 0.4, 3, 1.7, 3.4, 0x2b4a7a); b.box(0, 0.4, 0, 1.6, 0.05, 3.2, wood); b.box(0, 0.45, -1.2, 0.8, 0.8, 0.6, white); b.box(0, 0.45, 0.4, 1, 0.4, 1.4, 0xc79a5b); });
@@ -1342,20 +1523,61 @@ const World = {
     M.ring = this.mk(b => { const N = 40; for (let i = 0; i < N; i++) { const a = i / N * TAU, c = (i + 0.6) / N * TAU, P = (g, r) => [Math.cos(g) * r, 0.1, Math.sin(g) * r]; b.quad(P(a, 1.35), P(c, 1.35), P(c, 1.62), P(a, 1.62), 0, 7, 0); } });
     M.dieM = this.mk(b => { b.box(0, -0.5, 0, 1, 1, 1, 0xfffaf0); b.quad([-0.5, -0.5, -0.5], [0.5, -0.5, -0.5], [0.5, -0.5, 0.5], [-0.5, -0.5, 0.5], 0xfffaf0, 0, 0); const F = [[1, [0, 1, 0]], [6, [0, -1, 0]], [2, [0, 0, 1]], [5, [0, 0, -1]], [3, [1, 0, 0]], [4, [-1, 0, 0]]], L = {1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, 1], [-1, 1], [1, -1]], 5: [[-1, -1], [1, 1], [-1, 1], [1, -1], [0, 0]], 6: [[-1, -1], [-1, 0], [-1, 1], [1, -1], [1, 0], [1, 1]]}; F.forEach(([n, d]) => { const u = Math.abs(d[1]) ? [1, 0, 0] : [0, 1, 0], v = cross(d, u); L[n].forEach(q => { const c = [0, 1, 2].map(k => d[k] * 0.505 + u[k] * q[0] * 0.26 + v[k] * q[1] * 0.26); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, e = (i + 1) / 10 * TAU, P = g => [0, 1, 2].map(k => c[k] + (u[k] * Math.cos(g) + v[k] * Math.sin(g)) * (n === 1 ? 0.15 : 0.1)); b.tri(c, P(a), P(e), n === 1 ? 0xc8543f : 0x14284b, 0, 0); } }); }); });
     yield 0.5;
-    for (const r of RESORTS) { this.buildResort(r); yield 0.5 + 0.055 * (r.i + 1); }
+    yield* this.land(Board.id);
     this.traffic = [0, 14, 29].map((s, i) => ({s, v: 0.32 + i * 0.05, m: ['bus', 'taxi', 'camper'][i], c: [0.93, 0.9, 0.82]}));
+  },
+  sets: {}, set: '',
+  // Builds everything that belongs to one board. Boards stay in memory, so a change back is quick.
+  *land(id) {
+    Board.use(id); const pl = PLACES[id]; HALL_AT = pl.hall; BANK_AT = pl.bank; Atlas.plates(); this.parts = {}; this.gates = {};
+    const blue = Board.id === 'blue'; this.terrain = blue ? this.mk(b => this.slab(b)) : this.mk(b => { const S = 1.25; for (let x = -76; x < 76; x += S) for (let z = -50; z < 46; z += S) { const P = (a, c) => [a, groundH(a, c), c], a = P(x, z + S), c = P(x + S, z + S), d = P(x + S, z), e = P(x, z); if (Math.max(a[1], c[1], d[1], e[1]) <= -2.9) continue; for (const t of [[a, c, d], [a, d, e]]) { const mx = (t[0][0] + t[1][0] + t[2][0]) / 3, mz = (t[0][2] + t[1][2] + t[2][2]) / 3, h = (t[0][1] + t[1][1] + t[2][1]) / 3, sl = Math.max(Math.abs(t[0][1] - t[1][1]), Math.abs(t[1][1] - t[2][1]), Math.abs(t[0][1] - t[2][1])) / S; b.tri(t[0], t[1], t[2], groundC(mx, mz, h, sl), 0, 0); } } }); yield 0.5;
+    this.sea = this.mk(b => { for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) b.flat(i * 90 + 45, blue ? -1.5 : -0.42, j * 90 + 45, 90, 90, blue ? 0x1b3158 : 0x2a93ab, blue ? 0 : 3); });
+    this.road = this.mk(b => { const P = Board.pts.concat([Board.pts[0], Board.pts[1]]); b.ribbon(P, 3.7, 0.035, blue ? 0xd9ae4f : 0xe9dfc8); b.ribbon(P, blue ? 3.4 : 3.2, 0.05, blue ? 0x14284b : 0x5b6068); for (let i = 0; i < Config.SPACES * 2; i++) { const a = Board.at(i / 2 + 0.25); b.at(a.x, 0.062, a.z, Math.atan2(a.dx, a.dz), () => { for (const s of [-1.42, 1.42]) b.flat(s, 0, 0, 0.07, 1.4, blue ? 0x7f96c4 : 0xf4ecd8); }); } });
+    [this.decals, this.decalsClassic] = [Config.TRACK, Config.TRACK_CLASSIC].map(track => Atlas.mesh(a => { Board.spaces.forEach(s => { const f = s.dx > 0.001 || Math.abs(s.dx) < 0.3 ? 1 : -1; let u = [s.dx, 0, s.dz]; if (u[0] < -0.35) u = [-u[0], 0, -u[2]]; else if (Math.abs(u[0]) <= 0.35 && u[2] < 0) u = [-u[0], 0, -u[2]]; const v = [u[2], 0, -u[0]]; Atlas.quad(a, track[s.i], [s.x, 0.075, s.z], u.map(q => q * 1.72), v.map(q => q * 1.15)); }); }));
+    yield 0.6;
+    this.props = this.mk(b => blue ? this.decorateBlue(b) : this.decorate(b), 11); this.stationMesh = this.mk(b => this.station(b), 5);
+    this.civic = [b => { this.bank(b); this.marker(b, -0.5, [0xe8b93c, 0xfffaf0, 0x8a6414]); }, b => { this.hall(b); this.marker(b, Config.HALL - 0.5, [0x2f6fc4, 0xfffaf0, 0x234a86]); }].map((f, i) => this.mk(f, 8 + i));
+    this.civicSigns = Atlas.mesh(a => { this.markerSign(a, -0.5, 'signBank'); this.markerSign(a, Config.HALL - 0.5, 'signHall'); });
+
+    for (const r of RESORTS) { this.buildResort(r); yield 0.62 + 0.36 * (r.i + 1) / RESORTS.length; }
+    const q = this.sets[id] = {}; for (const k of ['terrain', 'sea', 'road', 'decals', 'decalsClassic', 'props', 'stationMesh', 'civic', 'civicSigns', 'parts', 'gates']) q[k] = this[k]; this.set = id;
+  },
+  // Shows a board and then continues. The first time a loading screen appears.
+  load(id, then) {
+    if (this.set === id) { Board.use(id); then(); return; }
+    if (this.sets[id]) { Board.use(id); Object.assign(this, this.sets[id]); this.set = id; HALL_AT = PLACES[id].hall; BANK_AT = PLACES[id].bank; Atlas.plates(); then(); return; }
+    this.view = null; this.pieces = null; runJob(this.land(id), then);
+  },
+  // The blue board: a painted plate with a dark blue frame, on a dark table.
+  slab(b) {
+    const S = 1.25, B = SLAB, near = (x, z) => { let c = [0, 0, 0], sum = 0; for (const r of RESORTS) { const d = Board.rectDist(r, x, z), w = 1 / Math.pow(d + 1.2, 3); sum += w; C(r.pad).forEach((v, i) => { c[i] += v * w; }); } return c.map(v => v / sum); };
+    for (let x = -B.x; x < B.x - 0.01; x += S) for (let z = B.z0; z < B.z1 - 0.01; z += S) { const X = Math.min(B.x, x + S), Z = Math.min(B.z1, z + S), g = C(0x86b86a), c = near((x + X) / 2, (z + Z) / 2), k = 0.96 + wob(x, z) * 0.05, col = c.map((v, i) => clamp(lerp(v, g[i], 0.3) * k, 0, 1)); b.quad([x, 0, Z], [X, 0, Z], [X, 0, z], [x, 0, z], col, 0, 0); }
+    const w = 2 * B.x, d = B.z1 - B.z0, cz = (B.z0 + B.z1) / 2; for (const s of [-1, 1]) { b.box(s * (B.x + 1.2), -1.5, cz, 2.4, 1.9, d + 4.8, 0x14284b); b.box(0, -1.5, cz + s * (d / 2 + 1.2), w, 1.9, 2.4, 0x14284b); b.box(s * (B.x + 0.5), 0.4, cz, 0.22, 0.05, d + 1.2, 0xd9ae4f, 4); b.box(0, 0.4, cz + s * (d / 2 + 0.5), w + 1.2, 0.05, 0.22, 0xd9ae4f, 4); }
+    for (const s of [-1, 1]) for (const q of [-1, 1]) b.box(s * (B.x + 1.2), 0.4, cz + q * (d / 2 + 1.2), 1.1, 0.08, 1.1, 0xd9ae4f, 4);
+  },
+  decorateBlue(b) {
+    // A river from the upper edge through the left arm, with a lake at its end
+    const R = [[-13.6, -42], [-14, -34], [-13.2, -27], [-14.4, -20], [-19, -16.6], [-25, -17.2], [-30, -15.4], [-32.6, -12], [-37, -9.6], [-39, -3], [-38.6, 6], [-38.8, 14], [-36, 20]], pts = []; for (let i = 0; i < R.length - 1; i++) for (let j = 0; j < 5; j++) { const p = [R[Math.max(0, i - 1)], R[i], R[i + 1], R[Math.min(R.length - 1, i + 2)]], t = j / 5; pts.push([0, 1].map(k => 0.5 * (2 * p[1][k] + (p[2][k] - p[0][k]) * t + (2 * p[0][k] - 5 * p[1][k] + 4 * p[2][k] - p[3][k]) * t * t + (3 * p[1][k] - p[0][k] - 3 * p[2][k] + p[3][k]) * t * t * t))); }
+    b.ribbon(pts, 2.6, 0.012, 0xe9dcb4); b.ribbon(pts, 2, 0.022, 0x3f9fd0, 3); b.disc(-33, 0.014, 25.5, 6.6, 22, 0xe9dcb4, 0, 7.6); b.disc(-33, 0.024, 25.5, 6, 22, 0x3f9fd0, 3, 7);
+    const wet = (x, z) => Math.hypot((x + 33) / 7.2, (z - 25.5) / 8.2) < 1 || pts.some(p => Math.hypot(p[0] - x, p[1] - z) < 1.8), town = (x, z) => x > 24 && z > 17;
+    [[-35, 23, 0.6], [-31, 28, 2.4]].forEach(p => b.at(p[0], 0.03, p[1], p[2], () => boatMesh(b, 0xffffff, 'sail'), 1.3));
+    const house = (x, z, rot, i) => b.at(x, 0, z, rot, () => { const f = 1 + i % 2; b.box(0, 0, 0, 1.6, f * 0.8, 1.4, [0xf4e3c4, 0xeec084, 0xbfd9e0, 0xf0b89a][i % 4]); b.windows(0, 0, 0, 1.6, 1.4, f, 0.8, {ww: 0.26, wh: 0.4, sp: 0.6, up: 0.2}); b.gable(0, f * 0.8, 0, 1.9, 0.7, 1.7, [0xc9643c, 0x35527f, 0x8a5a44][i % 3], i % 2 ? 'x' : 'z', 0xf4e3c4); });
+    for (let i = 0; i < 12; i++) house(27 + (i % 4) * 3.6, 20.4 + Math.floor(i / 4) * 5, (b.rnd() - 0.5) * 0.4, i); for (let i = 0; i < 6; i++) b.lamp(28.8 + (i % 3) * 3.6, 22.8 + Math.floor(i / 3) * 5, 1.1);
+    for (const s of [-1, 1]) b.fountain(s * 37.8, s < 0 ? -36 : 4, 1, 6);
+    for (let i = 0; i < 420; i++) { const x = (b.rnd() - 0.5) * 80, z = -41 + b.rnd() * 76.5, s = 0.75 + b.rnd() * 0.5; if (plotDist(x, z) < 0.9 || roadDist(x, z) < 3.1 || Math.hypot(x - HALL_AT[0], (z - HALL_AT[1]) * 1.1) < 6.2 || Math.hypot(x - BANK_AT[0], (z - BANK_AT[1]) * 1.5) < 7.6 || Math.hypot(Math.abs(x) - 37.8, z - (x < 0 ? -36 : 4)) < 1.8 || wet(x, z) || (town(x, z) && i % 4)) continue; if (town(x, z) && Math.abs((x - 27) / 3.6 % 1 - 0.5) > 0.2) continue; if (z > 14 && x < 24) { if (i % 2) b.palm(x, z, s); } else if (x < 0 && z < -20) b.tree(x, z, s, i % 3 ? 0xf4b3ca : 0x6f9a48); else if (x < 0 && z > -2) { if (i % 3 === 0) MODELS.safari.acacia(b, x, z, s * 0.8); } else if (x > 16 && z > -2) { if (i % 3 === 0) MODELS.cross.gum(b, x, z, s); } else b.tree(x, z, s * 0.9, 0x5f9a45); }
+    for (let i = 0; i < Config.SPACES; i++) { const a = Board.at(i + 0.5), s = i % 2 ? 1 : -1; b.lamp(a.x - a.dz * 2.15 * s, a.z + a.dx * 2.15 * s, 1.25); }
   },
   buildResort(r) {
     const M = MODELS[r.id], S = M.shared(), P = this.parts[r.i] = {st: [], act: [], S, scaf: {}};
     const local = (fn, seed) => this.mk(b => b.at(r.x, 0, r.z, 0, () => fn(b)), seed);
-    P.wild = local(b => M.wild(b), 21 + r.i); P.pad = local(b => { const south = r.z > 20, d = south ? 12.6 : 16, z = south ? -1.7 : 0, c = {alpine: 0x86a55a, coral: 0xf0dcae, skyline: 0x9fae7a, chateau: 0x8db863, oasis: 0xe8c78a, sakura: 0x93ad6e, adriatica: 0xc9c08a, neon: 0xc9b98f, emerald: 0x5f8f4c}[r.id]; b.flat(0, 0.012, z, 20, d, c); for (const s of [-1, 1]) { b.box(s * 9.95, 0, z, 0.1, 0.1, d, 0xf4ecd8); if (!south || s < 0) b.box(0, 0, s * (d / 2 - 0.05) + z, 20, 0.1, 0.1, 0xf4ecd8); } });
+    P.wild = local(b => M.wild(b), 21 + r.i); P.pad = local(b => { const south = r.south, d = south ? 12.6 : 16, z = south ? -1.7 : 0, c = r.pad || {alpine: 0x86a55a, coral: 0xf0dcae, skyline: 0x9fae7a, chateau: 0x8db863, oasis: 0xe8c78a, sakura: 0x93ad6e, adriatica: 0xc9c08a, neon: 0xc9b98f, emerald: 0x5f8f4c}[r.id]; b.flat(0, 0.012, z, 20, d, c); for (const s of [-1, 1]) { b.box(s * 9.95, 0, z, 0.1, 0.1, d, 0xf4ecd8); if (!south || s < 0) b.box(0, 0, s * (d / 2 - 0.05) + z, 20, 0.1, 0.1, 0xf4ecd8); } });
     P.site = local(b => this.siteMesh(b, r)); P.siteSign = Atlas.mesh(a => Atlas.quad(a, r.id, [r.x - 4.5, 1.72, r.z + 3.12], [1.5, 0, 0], [0, 0.3, 0]));
     for (let s = 2; s <= 6; s++) { P.st[s] = local(b => M[s](b, S), 40 + r.i * 7 + s); const f = M.fp[s]; P.scaf[s] = null; P.st[s].fp = [f[0] + r.x, f[1] + r.z, f[2], f[3], f[4]]; }
     M.actors({mesh: fn => this.mk(fn), follow: null, add: (st, ph, m, f) => P.act.push({st, ph, m, f}), set follow(f) { P.follow = f; }, get follow() { return P.follow; }}, S);
   },
   scaffold(r, s) { const P = this.parts[r.i]; if (!P.scaf[s]) { const f = MODELS[r.id].fp[s]; P.scaf[s] = this.mk(b => b.at(r.x, 0, r.z, 0, () => b.scaffoldFor([f[0], f[1], f[2], f[3], Math.max(1.6, f[4] * 0.86)], MODELS[r.id].frame))); } return P.scaf[s]; },
   siteMesh(b, r) {                          // stage 1: survey marks, development plan and site office
-    const south = r.z > 20, z1 = south ? 4.2 : 6.8; b.X(0.04, 0.06); b.flat(0, 0.03, south ? -1.4 : 0, 15, south ? 10.4 : 12.6, shade({oasis: 0xd9b578, coral: 0xe8d0a0}[r.id] || 0xb99a6c, 1));
+    const south = r.south, z1 = south ? 4.2 : 6.8; b.X(0.04, 0.06); b.flat(0, 0.03, south ? -1.4 : 0, 15, south ? 10.4 : 12.6, shade({oasis: 0xd9b578, coral: 0xe8d0a0}[r.id] || 0xb99a6c, 1));
     const P = [[-7.6, -6.6], [0, -6.6], [7.6, -6.6], [7.6, (z1 - 6.6) / 2], [7.6, z1], [0, z1], [-7.6, z1], [-7.6, (z1 - 6.6) / 2]]; P.forEach((p, i) => { const q = 0.16 + i * 0.035; b.X(q, q); b.box(p[0], 0, p[1], 0.12, 0.8, 0.12, 0xf6eddb); b.box(p[0], 0.55, p[1], 0.14, 0.2, 0.14, 0xd8433b); const n = P[(i + 1) % 8]; b.beam([p[0], 0.62, p[1]], [n[0], 0.62, n[1]], 0.025, 0xffd034, 0, q + 0.03); });
     b.X(0.34, 0.44); const f = MODELS[r.id].fp; for (let s = 2; s <= 6; s++) { const q = f[s]; b.X(0.3 + s * 0.03, 0.3 + s * 0.03); for (const k of [-1, 1]) { b.box(q[0] + k * q[2] / 2, 0.04, q[1], 0.08, 0.02, q[3], 0xffffff); b.box(q[0], 0.04, q[1] + k * q[3] / 2, q[2], 0.02, 0.08, 0xffffff); } }
     b.X(0.52, 0.52); for (const s of [-1.4, 1.4]) b.box(-4.5 + s, 0, 3, 0.12, 2, 0.12, wood); b.box(-4.5, 0.55, 3, 3.2, 1.5, 0.1, 0x1d3a6b); b.box(-4.5, 0.6, 3.06, 2.9, 0.72, 0.02, 0x2f5fa8); for (let i = 0; i < 6; i++) b.box(-5.6 + i * 0.44, 0.68, 3.08, 0.3, 0.2 + (i * 7 % 5) * 0.09, 0.01, 0xbfe0ff);
@@ -1378,13 +1600,13 @@ const World = {
         adriatica() { post(x => b.box(x, 0, 0, 0.46, 1.5, 0.5, 0xf4d9a8)); b.X(0.5, 0.5); b.box(0, 1.3, 0, 1.8, 0.35, 0.46, 0xf4d9a8); b.gable(0, 1.62, 0, 2.8, 0.35, 0.9, 0xc9643c, 'x'); b.X(0.7, 0.7); b.cypress(-1.7, -0.3, 0.7); },
         neon() { post(x => { b.cyl(x, 0, 0, 0.15, 0.15, 1.7, 9, 0xffffff); b.cyl(x, 0.5, 0, 0.18, 0.18, 0.07, 9, 0x37e0e6, 6); b.cyl(x, 1.1, 0, 0.18, 0.18, 0.07, 9, 0xff4fa3, 6); }); b.X(0.5, 0.56); const A = []; for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI; A.push([-Math.cos(a) * W, 1.7 + Math.sin(a) * 0.6, 0]); } b.path(A, 0.07, 0xff4fa3, 6); b.ball(0, 2.45, 0, 0.16, 7, 0xffd34d, 6); b.glow(0, 2.2, 0.2, 3, 0xff4fa3); },
         emerald() { post(x => b.cyl(x, 0, 0, 0.17, 0.14, 1.8, 7, 0x8a5a34)); b.X(0.5, 0.5); b.beam([-1.5, 1.75, 0], [1.5, 1.75, 0], 0.13, 0x9a6a3e); b.beam([-1.05, 1.2, 0], [-0.6, 1.7, 0], 0.05, 0x8a5a34); b.beam([1.05, 1.2, 0], [0.6, 1.7, 0], 0.05, 0x8a5a34); b.X(0.7, 0.7); b.pine(-1.7, -0.4, 0.7); }
-      }; G[r.id](); b.X(0.6, 0.6); b.box(0, 1.62, 0.28, 1.9, 0.36, 0.06, 0x12233f); b.X(0.72, 0.76); b.lamp(-1.35, 0.7, 1, r.id === 'neon' ? 0x37e0e6 : 0xffe2a0); b.lamp(1.35, 0.7, 1, r.id === 'neon' ? 0xff8fc6 : 0xffe2a0); b.bush(-1.6, 0.1, 0.8); b.bush(1.6, 0.1, 0.8); b.flowers(-1.55, 0.45, 0.4, 0.3, [0xe0607c, 0xffffff]); b.flowers(1.55, 0.45, 0.4, 0.3, [0xe0607c, 0xffffff]);
+      }; G[kin(r)](); b.X(0.6, 0.6); b.box(0, 1.62, 0.28, 1.9, 0.36, 0.06, 0x12233f); b.X(0.72, 0.76); b.lamp(-1.35, 0.7, 1, r.id === 'neon' ? 0x37e0e6 : 0xffe2a0); b.lamp(1.35, 0.7, 1, r.id === 'neon' ? 0xff8fc6 : 0xffe2a0); b.bush(-1.6, 0.1, 0.8); b.bush(1.6, 0.1, 0.8); b.flowers(-1.55, 0.45, 0.4, 0.3, [0xe0607c, 0xffffff]); b.flowers(1.55, 0.45, 0.4, 0.3, [0xe0607c, 0xffffff]);
     }));
     const c = Math.cos(g.rot), q = Math.sin(g.rot), d = Atlas.mesh(a => Atlas.quad(a, r.id, [g.x + q * 0.33, 1.8, g.z + c * 0.33], [c * 0.92, 0, -q * 0.92], [0, 0.17, 0]));
     return (this.gates[key] = {m, d, g});
   },
   station(b) {
-    b.at(0, 0.05, 14.6, 0, () => { b.box(0, 0, 0, 13, 0.08, 6.4, 0xe3d8bd); b.box(0, 0, -0.8, 7.6, 1.7, 2, 0xf4e6c8); b.windows(0, 0.1, -0.8, 7.6, 2, 1, 1.6, {ww: 0.5, wh: 0.72, sp: 0.85, arch: 1, up: 0.3}); b.hip(0, 1.7, -0.8, 8.2, 0.9, 2.6, 0x2f6f74); b.box(0, 0, -0.6, 2.2, 2.6, 2.6, 0xfbf1da); b.windows(0, 0.1, -0.6, 2.2, 2.6, 1, 2.4, {ww: 0.9, wh: 1.2, sp: 1.6, arch: 1, up: 0.1}); b.gable(0, 2.6, -0.6, 2.6, 0.8, 3, 0x2f6f74, 'z', 0xfbf1da); b.box(3, 0, -1, 1.1, 4.4, 1.1, 0xfbf1da); b.frustum(3, 4.4, -1, 1.4, 1.2, 1.4, 0, 0, 0x2f6f74); b.cyl(3, 5.6, -1, 0.04, 0.01, 0.6, 5, gold, 4); for (const s of [[0, 0.57, 0], [0.57, 0, Math.PI / 2]]) b.at(3 + s[0], 3.7, -1 + s[1], s[2], () => { for (let i = 0; i < 14; i++) { const a = i / 14 * TAU, c = (i + 1) / 14 * TAU; b.tri([0, 0, 0], [Math.cos(a) * 0.4, Math.sin(a) * 0.4, 0], [Math.cos(c) * 0.4, Math.sin(c) * 0.4, 0], 0xfffaf0, 2, 0); } b.beam([0, 0, 0.02], [0, 0.3, 0.02], 0.02, 0x14284b); b.beam([0, 0, 0.02], [0.2, 0.08, 0.02], 0.02, 0x14284b); }); b.fountain(-4.6, 1.4, 0.8, 5); for (const x of [-5.8, -2.8, 1.6, 5.6]) { b.lamp(x, 2.6, 1.2); b.tree(x + 0.8, 2.2, 0.65); } for (let i = 0; i < 8; i++) b.person(-3 + b.rnd() * 8, 1 + b.rnd() * 1.6, [0xe05a4a, 0x4a90d0, 0xf0c040, 0x2fa866][i % 4]); });
+    b.at(PLACES[Board.id].station[0], 0.05, PLACES[Board.id].station[1], 0, () => { b.box(0, 0, 0, 13, 0.08, 6.4, 0xe3d8bd); b.box(0, 0, -0.8, 7.6, 1.7, 2, 0xf4e6c8); b.windows(0, 0.1, -0.8, 7.6, 2, 1, 1.6, {ww: 0.5, wh: 0.72, sp: 0.85, arch: 1, up: 0.3}); b.hip(0, 1.7, -0.8, 8.2, 0.9, 2.6, 0x2f6f74); b.box(0, 0, -0.6, 2.2, 2.6, 2.6, 0xfbf1da); b.windows(0, 0.1, -0.6, 2.2, 2.6, 1, 2.4, {ww: 0.9, wh: 1.2, sp: 1.6, arch: 1, up: 0.1}); b.gable(0, 2.6, -0.6, 2.6, 0.8, 3, 0x2f6f74, 'z', 0xfbf1da); b.box(3, 0, -1, 1.1, 4.4, 1.1, 0xfbf1da); b.frustum(3, 4.4, -1, 1.4, 1.2, 1.4, 0, 0, 0x2f6f74); b.cyl(3, 5.6, -1, 0.04, 0.01, 0.6, 5, gold, 4); for (const s of [[0, 0.57, 0], [0.57, 0, Math.PI / 2]]) b.at(3 + s[0], 3.7, -1 + s[1], s[2], () => { for (let i = 0; i < 14; i++) { const a = i / 14 * TAU, c = (i + 1) / 14 * TAU; b.tri([0, 0, 0], [Math.cos(a) * 0.4, Math.sin(a) * 0.4, 0], [Math.cos(c) * 0.4, Math.sin(c) * 0.4, 0], 0xfffaf0, 2, 0); } b.beam([0, 0, 0.02], [0, 0.3, 0.02], 0.02, 0x14284b); b.beam([0, 0, 0.02], [0.2, 0.08, 0.02], 0.02, 0x14284b); }); b.fountain(-4.6, 1.4, 0.8, 5); for (const x of [-5.8, -2.8, 1.6, 5.6]) { b.lamp(x, 2.6, 1.2); b.tree(x + 0.8, 2.2, 0.65); } for (let i = 0; i < 8; i++) b.person(-3 + b.rnd() * 8, 1 + b.rnd() * 1.6, [0xe05a4a, 0x4a90d0, 0xf0c040, 0x2fa866][i % 4]); });
   },
   // Classic rules: a small bank palace. Both long sides have a front, for the road and for the camera.
   bank(b) {
@@ -1455,15 +1677,15 @@ const World = {
       if (st === 1 && !(ov && ov.stage === 2 && b > 0.06)) { push(P.site); push(P.siteSign, {decal: true}); } if (ov && ov.stage === 1) { push(P.site, {b}); if (b > 0.58) push(P.siteSign, {decal: true}); }
       for (let s = 2; s <= 6; s++) { if (s <= st) push(P.st[s]); else if (ov && ov.stage === s) push(P.st[s], {b}); }
       if (GL.quality !== 'low' || cam.dist < 60) for (const a of P.act) { const on = a.st <= st ? 1 : ov && ov.stage === a.st ? b : 0; if (on < a.ph) continue; const p = a.f(t), dx = r.x + p[0] - cam.eye[0]; push(a.m, {M: M4.trs(r.x + p[0], p[1] - (1 - smooth(span(on, a.ph, a.ph + 0.05))) * 0.6, r.z + p[2], p[3], p[4], p[5]), live: 1}); }
-      if (q.owner >= 0 || (ov && ov.flag !== undefined)) { const k = ov && ov.flag !== undefined ? ov.flag : 1, tint = ov && ov.tint ? ov.tint : this.colors[q.owner], z = r.z > 20 ? r.z + 2.6 : r.z + 7.1; if (tint && (k > 0)) { push(this.m.pole, {M: M4.trs(r.x + 9.3, 0, z)}); push(this.m.flag, {M: M4.trs(r.x + 9.3, 0.3 + k * 2.3, z, Math.sin(t * 1.7 + r.i) * 0.25 - 0.3), tint, live: 1}); } }
+      if (q.owner >= 0 || (ov && ov.flag !== undefined)) { const k = ov && ov.flag !== undefined ? ov.flag : 1, tint = ov && ov.tint ? ov.tint : this.colors[q.owner], z = r.south ? r.z + 2.6 : r.z + 7.1; if (tint && (k > 0)) { push(this.m.pole, {M: M4.trs(r.x + 9.3, 0, z)}); push(this.m.flag, {M: M4.trs(r.x + 9.3, 0.3 + k * 2.3, z, Math.sin(t * 1.7 + r.i) * 0.25 - 0.3), tint, live: 1}); } }
       for (const e of q.ent) { const g = this.gate(r.i, e), pr = ov && ov.gate === e ? ov.b : undefined; push(g.m, {b: pr}); if (pr === undefined || pr > 0.66) push(g.d, {decal: true}); }
       if (this.ghost && this.ghost.r === r.i) for (const s of this.ghost.stages) push(P.st[s], {ghost: 0.75});
       if (this.select === r.i && !O) push(this.selMesh || (this.selMesh = this.mk(b => { for (const s of [-1, 1]) { b.box(s * 10.1, 0.02, 0, 0.2, 0.12, 16.4, 0xffd34d, 2); b.box(0, 0.02, s * 8.1, 20.4, 0.12, 0.2, 0xffd34d, 2); } })), {M: M4.trs(r.x, 0, r.z)});
     }
     if (!Settings.reduced) for (const c of this.traffic) { const a = Board.at(c.s + t * c.v); push(this.v[c.m], {M: M4.trs(a.x + a.dz * 0.85, 0.05, a.z - a.dx * 0.85, Math.atan2(a.dx, a.dz), 0, 0, 0.62), tint: c.c, live: 1}); }
     for (let i = 0; i < 2; i++) { const a = t * 0.02 + i * 2.6; push(this.v.balloon, {M: M4.trs(Math.cos(a) * 48, 15 + i * 4 + Math.sin(t * 0.3 + i), -14 + Math.sin(a) * 24, a), live: 1}); }
-    for (let i = 0; i < 6; i++) { const a = -t * 0.2 + i * 0.5; push(this.v.gull, {M: M4.trs(8 + Math.cos(a) * 16, 6 + Math.sin(t * 0.7 + i) * 0.8, 32 + Math.sin(a) * 6, -a + Math.PI, 0, 0.3), live: 1}); }
-    for (let i = 0; i < 3; i++) { const a = t * 0.016 + i * 2.1; push(this.v.boat, {M: M4.trs(Math.cos(a) * 58, -0.42, 43 + Math.sin(a) * 6, Math.atan2(-Math.sin(a) * 58, Math.cos(a) * 6), 0, Math.sin(t + i) * 0.04, 1.5), live: 1}); }
+    if (this.set === 'coast') for (let i = 0; i < 6; i++) { const a = -t * 0.2 + i * 0.5; push(this.v.gull, {M: M4.trs(8 + Math.cos(a) * 16, 6 + Math.sin(t * 0.7 + i) * 0.8, 32 + Math.sin(a) * 6, -a + Math.PI, 0, 0.3), live: 1}); }
+    if (this.set === 'coast') for (let i = 0; i < 3; i++) { const a = t * 0.016 + i * 2.1; push(this.v.boat, {M: M4.trs(Math.cos(a) * 58, -0.42, 43 + Math.sin(a) * 6, Math.atan2(-Math.sin(a) * 58, Math.cos(a) * 6), 0, Math.sin(t + i) * 0.04, 1.5), live: 1}); }
     if (this.pieces) for (const p of this.pieces) if (!p.hide) { push(this.v[p.kind], {M: M4.trs(p.x, 0.06 + (p.y || 0), p.z, p.ry), tint: p.c, live: 1}); if (p.active) push(this.m.ring, {M: M4.trs(p.x, 0, p.z, t * 0.8, 0, 0, 1 + Math.sin(t * 3) * 0.05), tint: p.c, live: 1}); }
     if (O && O.items) O.items.forEach(i => L.push(Object.assign({live: 1}, i)));
     return L;
@@ -1475,7 +1697,8 @@ const World = {
 /* ==================== 11. CAMERA CONTROLLER ==================== */
 const Cam = {
   x: 0, y: 0, z: 2, dist: 92, yaw: 0, pitch: 0.85, fov: 0.6, g: null, eye: [0, 50, 60], at: [0, 0, 0], mode: 'overview', W: 1, H: 1,
-  overview() { const a = this.W / this.H, tall = a < 0.85, f = Math.tan(this.fov / 2); const low = this.H < 520 && !tall;      // phone in landscape: the buttons are on the right side
+  overview() { const a = this.W / this.H, tall = a < 0.85, f = Math.tan(this.fov / 2); const low = this.H < 520 && !tall, V = PLACES[Board.id].view;      // phone in landscape: the buttons are on the right side
+    if (Board.id === 'blue') return {x: low ? 9 : 0, y: 0, z: tall ? V[2] + 2 : V[2], yaw: 0, pitch: tall ? 1.12 : 0.98, dist: clamp(Math.max((low ? 42 : 44) / f, (tall ? 46 : 50) / (f * a)), 60, 230)};
     return {x: low ? 7 : 0, y: 0, z: tall ? 0 : 1.5, yaw: tall ? Math.PI / 2 : 0, pitch: tall ? 1.05 : 0.86, dist: tall ? Math.max(48 / f, 24 / (f * a)) : clamp(Math.max(36 / f, (low ? 50 : 63) / (f * a)), 60, 230)}; },
   go(o, now) { this.g = Object.assign(this.g || {x: this.x, y: this.y, z: this.z, yaw: this.yaw, pitch: this.pitch, dist: this.dist}, o); while (this.g.yaw - this.yaw > Math.PI) this.yaw += TAU; while (this.yaw - this.g.yaw > Math.PI) this.yaw -= TAU; if (now) { Object.assign(this, this.g); this.g = null; } },
   setMode(m) { this.mode = m; if (m === 'overview') this.go(this.overview()); if (m === 'top') this.go(Object.assign(this.overview(), {pitch: 1.565, dist: this.overview().dist * 1.02})); },
@@ -1530,17 +1753,17 @@ const Director = {
 
   /* ----- Land acquisition ----- */
   land(r, tint, o) {
-    const S = {alpine: [[-9, 9], 0], coral: [[4, 14], 1], skyline: [[3, 8.6], 0], chateau: [[2, 9.6], 0], oasis: [[-10, 5], 0], sakura: [[10, 4], 0], adriatica: [[-3, 14], 1], neon: [[-6, 9.6], 0], emerald: [[2, 9], 0]}[r.id], kind = ARRIVE[r.id], M = World.m, W = World.v, ghost = World.parts[r.i].st, c = [r.x, r.z], T = [0, 0.16, 0.42, 0.72, 1], sty = {alpine: 0, coral: 3, skyline: 2, chateau: 5, oasis: 9, sakura: 8, adriatica: 11, neon: 4, emerald: 6}[r.id];
-    const fx = {alpine: M.snow, sakura: M.petals, emerald: M.leaf, oasis: M.sand}[r.id], st = [r.x + S[0][0], r.z + S[0][1]], to = S[1] ? [r.x + S[0][0] * 0.6, r.z + 7.2] : [r.x + S[0][0] * 0.35, r.z + S[0][1] * 0.42];
+    const S = {alpine: [[-9, 9], 0], coral: [[4, 14], 1], skyline: [[3, 8.6], 0], chateau: [[2, 9.6], 0], oasis: [[-10, 5], 0], sakura: [[10, 4], 0], adriatica: [[-3, 14], 1], neon: [[-6, 9.6], 0], emerald: [[2, 9], 0]}[kin(r)], kind = ARRIVE[kin(r)], M = World.m, W = World.v, ghost = World.parts[r.i].st, c = [r.x, r.z], T = [0, 0.16, 0.42, 0.72, 1], sty = {alpine: 0, coral: 3, skyline: 2, chateau: 5, oasis: 9, sakura: 8, adriatica: 11, neon: 4, emerald: 6}[kin(r)] + (r.like ? r.i : 0);
+    const fx = {alpine: M.snow, sakura: M.petals, emerald: M.leaf, oasis: M.sand}[kin(r)], st = [r.x + S[0][0], r.z + S[0][1]], to = S[1] ? [r.x + S[0][0] * 0.6, r.z + 7.2] : [r.x + S[0][0] * 0.35, r.z + S[0][1] * 0.42];
     return this.play('land' + r.id, 9, (k, t, ov, cur) => {
       if (!cur.keys) { cur.keys = shotKeys(sty, c, 17, 2.4, T); cur.beats = [[0.06, UI.t('beatArrive')], [0.26, UI.t('beatSurvey')], [0.52, UI.t('beatSign')], [0.72, UI.t('beatPlan')]]; }
-      ov.b = span(k, 0.1, 0.86) * 1.05; ov.flag = smooth(span(k, 0.56, 0.7)); const I = ov.items, q = smooth(span(k, 0.02, 0.24)), n = r.id === 'skyline' ? 2 : 1;
+      ov.b = span(k, 0.1, 0.86) * 1.05; ov.flag = smooth(span(k, 0.56, 0.7)); const I = ov.items, q = smooth(span(k, 0.02, 0.24)), n = kin(r) === 'skyline' ? 2 : 1;
       for (let i = 0; i < n; i++) I.push({m: W[kind], M: M4.trs(lerp(st[0], to[0], q) - i * 2, S[1] ? -0.4 + Math.sin(t * 2) * 0.04 : 0.06 + Math.abs(Math.sin(t * 14)) * 0.02 * (1 - q), lerp(st[1], to[1], q) + i * 0.6, Math.atan2(to[0] - st[0], to[1] - st[1]), 0, 0, S[1] ? 1.5 : 1), tint: [0.9, 0.9, 0.9]});
       if (q < 1 && !S[1]) I.push({m: M.dust, M: M4.trs(lerp(st[0], to[0], q), 0, lerp(st[1], to[1], q), 0, 0, 0, 0.6)});
       const P = [[-7.6, -6.6], [7.6, -6.6], [7.6, 3.6], [-7.6, 3.6], [-3, 0.5], [-4.4, 3.8]]; for (let i = 0; i < 6; i++) { const w = smooth(span(k, 0.16 + i * 0.012, 0.34 + i * 0.03)); if (w <= 0) continue; const x = lerp(to[0], r.x + P[i][0] * 0.86, w), z = lerp(to[1], r.z + P[i][1] * 0.86, w), mv = w < 1; I.push({m: M.worker[i % 3], M: M4.trs(x, mv ? Math.abs(Math.sin(t * 9 + i)) * 0.07 : i === 5 ? Math.abs(Math.sin(t * 7)) * 0.05 : 0.03, z, mv ? Math.atan2(r.x + P[i][0] - to[0], r.z + P[i][1] - to[1]) : i * 1.3, 0, 0, 1.25)}); }
       if (k > 0.22) { const g = outBack(span(k, 0.22, 0.28)); for (const p of [[-2.4, 1], [4, -3]]) { I.push({m: M.legs, M: M4.trs(r.x + p[0], 0.03, r.z + p[1], 0, 0, 0, 1.4 * g)}); I.push({m: M.scope, M: M4.trs(r.x + p[0], 0.03, r.z + p[1], Math.sin(t * 1.1 + p[0]) * 2.4, 0, 0, 1.4 * g)}); } }
       const gh = span(k, 0.7, 0.8) * (1 - span(k, 0.93, 1) * 0.6); if (gh > 0) for (let s = 2; s <= 6; s++) { const a = gh * span(k, 0.68 + s * 0.02, 0.76 + s * 0.02); if (a > 0) I.push({m: ghost[s], ghost: a * (0.8 + 0.1 * Math.sin(t * 5))}); }
-      if (fx) I.push({m: fx, M: M4.trs(r.x, 0, r.z)}); if (k > 0.7) I.push({m: M.confetti, M: M4.trs(r.x + 9.3, 2.4, r.z + (r.z > 20 ? 2.6 : 7), 0, 0, 0, 0.5), age: span(k, 0.7, 0.98)});
+      if (fx) I.push({m: fx, M: M4.trs(r.x, 0, r.z)}); if (k > 0.7) I.push({m: M.confetti, M: M4.trs(r.x + 9.3, 2.4, r.z + (r.south ? 2.6 : 7), 0, 0, 0, 0.5), age: span(k, 0.7, 0.98)});
       if (Sfx.on) this.cue(cur, k, [[0.03, 'engine'], [0.3, 'tap'], [0.38, 'tap'], [0.52, 'hammer'], [0.7, 'chime']]);
     }, Object.assign({title: r.name, sub: UI.t('cineLand'), over: {r: r.i, stage: 1, b: 0, tint, flag: 0}, still: true}, o));
   },
@@ -1548,8 +1771,8 @@ const Director = {
   /* ----- Buildings: main house (stage 2), extensions (3-5) and leisure park (6) ----- */
   build(r, stage, o) {
     o = o || {}; const M = World.m, W = World.v, P = World.parts[r.i], fp = P.st[stage].fp, park = stage === 6, main = stage === 2, way = MODELS[r.id].method, c = [fp[0], fp[1]], h = fp[4], R = Math.max(fp[2], fp[3], h * 1.15) * 0.95 + (park ? 5.5 : 5), n = r.i * 4 + stage - 2, off = fp[0] - r.x, flip = Math.abs(off) > 2 && SHOTS[n % 12].slice(1).reduce((v, q) => v + q[0], 0) * off < 0, dur = park ? 14 : main ? 11.5 : 8.6;
-    const road = this.roadIn(r, fp), mi = h > 9 ? 2 : h > 5.4 ? 1 : 0, mh = M.mastH[mi], side = fp[0] > r.x ? -1 : 1, cx = fp[0] + side * (fp[2] / 2 + 1.5), cz = fp[1] - Math.min(1, fp[3] / 4), sea = r.id === 'coral' || r.id === 'adriatica', scaf = park ? null : World.scaffold(r, stage), load = [r.id === 'skyline' || r.id === 'neon' ? 1 : r.id === 'chateau' || r.id === 'oasis' ? 2 : 0, 3], follow = park && P.follow;
-    const amb = {alpine: M.snow, sakura: M.petals, emerald: M.leaf}[r.id], look = Math.max(1.4, h);
+    const road = this.roadIn(r, fp), mi = h > 9 ? 2 : h > 5.4 ? 1 : 0, mh = M.mastH[mi], side = fp[0] > r.x ? -1 : 1, cx = fp[0] + side * (fp[2] / 2 + 1.5), cz = fp[1] - Math.min(1, fp[3] / 4), sea = r.id === 'coral' || r.id === 'adriatica', scaf = park ? null : World.scaffold(r, stage), load = [kin(r) === 'skyline' || r.id === 'neon' ? 1 : kin(r) === 'chateau' || kin(r) === 'oasis' ? 2 : 0, 3], follow = park && P.follow;
+    const amb = {alpine: M.snow, sakura: M.petals, emerald: M.leaf}[kin(r)], look = Math.max(1.4, h);
     return this.play('build' + r.id + stage, dur, (k, t, ov, cur) => {
       if (!cur.keys) {
         const T = park ? [0, 0.18, 0.44, 0.84, 1] : [0, 0.16, 0.46, 0.76, 1]; cur.keys = shotKeys(n, c, R, look, T, flip);
@@ -1668,7 +1891,7 @@ const TEXT = {
     c_film: 'Ein Filmteam dreht in der Stadt und zahlt Miete.', c_award: 'Sie gewinnen den Preis „Gastgeber des Jahres“.', c_congress: 'Ein Kongress bucht Ihre Säle.', c_review: 'Eine berühmte Reiseführerin lobt Sie.', c_heat: 'Traumwetter! Mehr Gäste kommen.', c_rain: 'Regenwoche. Weniger Gäste kommen.', c_storm: 'Ein Sturm beschädigt Dächer.', c_staff: 'Sie bezahlen ein Personalfest.', c_grant: 'Fördergeld und eine zusätzliche Bauerlaubnis!', c_fest: 'Das Lichterfest füllt die Stadt.', c_plumb: 'Ein Rohr ist gebrochen.', c_celebrity: 'Ein Filmstar übernachtet bei Ihnen.',
     winner: '{n} gewinnt!', whyrounds: 'Die letzte Runde ist gespielt.', whytarget: 'Das Zielvermögen ist erreicht.', whysolvent: 'Nur ein Unternehmen ist übrig.', playAgain: 'Neues Spiel', score: 'Wertung: Bargeld, Grundstücke, Gebäude und Ansehen', rep: 'Ansehen', cash: 'Bargeld', property: 'Besitz',
     cineLand: 'Ein neues Grundstück', cineGuests: 'Gäste reisen an', cineTour: 'Das Resort ist fertig', cineVictory: 'Das größte Hotelreich', beatArrive: 'Das Vermessungsteam kommt an.', beatSurvey: 'Die Grenzen werden abgesteckt.', beatSign: 'Das Bauschild steht, die Flagge weht.', beatPlan: 'So könnte das Resort aussehen.', beatDrive: 'Die Einfahrt wird angelegt.', beatGate: 'Das Tor bekommt Schild und Licht.', beatFirst: 'Der erste Gast fährt ein.', beatTour1: 'Jedes Gebäude ist fertig.', beatTour2: 'Das Resort leuchtet bis in die Nacht.',
-    b_site: 'Bagger bereiten den Boden vor.', b_frame: 'Fundament und Gerüst entstehen.', b_walls: 'Wände, Fenster und Dach kommen dazu.', b_open: '{p}: Eröffnung!', resort: 'Resort', stage: 'Bauphase', film: 'Film abspielen', filmLand: 'Grundstückskauf', filmGate: 'Eingang', filmGuest: 'Gäste', filmTour: 'Rundflug', attraction: 'Attraktion begleiten', rotate: 'Drehen', dice: 'Würfel', victoryF: 'Siegesfeier', more: 'Allgemeine Szenen', forSale: 'Übernahme von {n}', gl: 'Die 3D-Grafik ist nicht verfügbar. Das Spiel zeigt eine vereinfachte Ansicht.', resume: 'Weiterspielen', rules: 'Spielregeln', rClassic: 'Klassische Regeln', rEmpire: 'Empire-Regeln', nClassic: 'Ein Würfel, Bank und Rathaus, Gratisfelder, eigener Nächte-Wurf, Versteigerungen. Wer als Letzter Geld hat, gewinnt.', nEmpire: 'Zwei Würfel, Saison, Tourismus, Ereignisse, Renovierungen und Touristen.', classicTag: 'Klassisch', again: 'Noch einmal würfeln', againMsg: '{n} hat eine 6 geworfen und würfelt noch einmal.', freeTag: 'kostenlos', nightsAsk: 'Wie viele Nächte bleiben Sie?', rollNights: 'Nächte würfeln', perNight: 'pro Nacht', nightsMsg: '{a} bleibt {n} Nächte.', debt: 'Sie müssen {t} bezahlen', debtNote: 'Ihr Geld reicht nicht. Wählen Sie einen Besitz für die Versteigerung.', debtSite: 'Versteigern Sie dieses Grundstück, entfallen die Baukosten.', auction: 'Versteigerung', aHigh: 'Höchstes Gebot', aNone: 'Noch kein Gebot', aAsk: '{n}, möchten Sie bieten?', aPass: 'Aussteigen', aBid: '{t} bieten', bidMsg: '{a} bietet {t}', passMsg: '{a} steigt aus', soldMsg: '{b} ersteigert {r} für {t}', soldBank: 'Niemand bietet. {r} geht an die Bank.', brokeMsg: '{a} kann {t} nicht bezahlen und muss Besitz versteigern.', open: 'Öffnen', bankF: 'Bank', hallF: 'Rathaus', hallMsg: '{a} fährt am Rathaus vorbei: Für jedes Hotel ist jetzt ein Eingang möglich.', hallNone: '{a} fährt am Rathaus vorbei, hat aber noch kein Hotel.', fentF: 'Ein Eingang kostenlos', fbuildF: 'Eine Bauphase kostenlos', w_bank: 'Bank', w_auction: 'Versteigerung', w_auctionbuy: 'Ersteigert', details: 'Details', menu: 'Menü', all: 'Alle Resorts'
+    b_site: 'Bagger bereiten den Boden vor.', b_frame: 'Fundament und Gerüst entstehen.', b_walls: 'Wände, Fenster und Dach kommen dazu.', b_open: '{p}: Eröffnung!', resort: 'Resort', stage: 'Bauphase', film: 'Film abspielen', filmLand: 'Grundstückskauf', filmGate: 'Eingang', filmGuest: 'Gäste', filmTour: 'Rundflug', attraction: 'Attraktion begleiten', rotate: 'Drehen', dice: 'Würfel', victoryF: 'Siegesfeier', more: 'Allgemeine Szenen', forSale: 'Übernahme von {n}', gl: 'Die 3D-Grafik ist nicht verfügbar. Das Spiel zeigt eine vereinfachte Ansicht.', resume: 'Weiterspielen', rules: 'Spielregeln', rClassic: 'Klassische Regeln', rEmpire: 'Empire-Regeln', nClassic: 'Ein Würfel, Bank und Rathaus, Gratisfelder, eigener Nächte-Wurf, Versteigerungen. Wer als Letzter Geld hat, gewinnt.', nEmpire: 'Zwei Würfel, Saison, Tourismus, Ereignisse, Renovierungen und Touristen.', classicTag: 'Klassisch', again: 'Noch einmal würfeln', againMsg: '{n} hat eine 6 geworfen und würfelt noch einmal.', freeTag: 'kostenlos', nightsAsk: 'Wie viele Nächte bleiben Sie?', rollNights: 'Nächte würfeln', perNight: 'pro Nacht', nightsMsg: '{a} bleibt {n} Nächte.', debt: 'Sie müssen {t} bezahlen', debtNote: 'Ihr Geld reicht nicht. Wählen Sie einen Besitz für die Versteigerung.', debtSite: 'Versteigern Sie dieses Grundstück, entfallen die Baukosten.', auction: 'Versteigerung', aHigh: 'Höchstes Gebot', aNone: 'Noch kein Gebot', aAsk: '{n}, möchten Sie bieten?', aPass: 'Aussteigen', aBid: '{t} bieten', bidMsg: '{a} bietet {t}', passMsg: '{a} steigt aus', soldMsg: '{b} ersteigert {r} für {t}', soldBank: 'Niemand bietet. {r} geht an die Bank.', brokeMsg: '{a} kann {t} nicht bezahlen und muss Besitz versteigern.', open: 'Öffnen', board: 'Spielbrett', bCoast: 'Resortküste', nCoast: 'Neun Resorts in weiter Landschaft', bBlue: 'Blaues Brett', nBlue: 'Acht Hotels an drei Armen, eines in der Mitte', bankF: 'Bank', hallF: 'Rathaus', hallMsg: '{a} fährt am Rathaus vorbei: Für jedes Hotel ist jetzt ein Eingang möglich.', hallNone: '{a} fährt am Rathaus vorbei, hat aber noch kein Hotel.', fentF: 'Ein Eingang kostenlos', fbuildF: 'Eine Bauphase kostenlos', w_bank: 'Bank', w_auction: 'Versteigerung', w_auctionbuy: 'Ersteigert', details: 'Details', menu: 'Menü', all: 'Alle Resorts'
   },
   en: {
     tagline: 'Build the finest hotel empire in the world', newGame: 'New Game', cont: 'Continue Game', quick: 'Quick Game', how: 'How to Play', hotels: 'Hotel Gallery', cinema: 'Cinema Gallery', show: 'Showroom', settings: 'Settings', home: 'GameHub menu', back: 'Back', close: 'Close', ok: 'Continue', cancel: 'Cancel', start: 'Start game', loading: 'Building the resort district …',
@@ -1685,18 +1908,20 @@ const TEXT = {
     c_film: 'A film crew shoots in town and pays rent.', c_award: 'You win the “Host of the Year” award.', c_congress: 'A congress books your halls.', c_review: 'A famous travel writer praises you.', c_heat: 'Perfect weather! More guests arrive.', c_rain: 'A rainy week. Fewer guests arrive.', c_storm: 'A storm damages some roofs.', c_staff: 'You pay for a staff party.', c_grant: 'A subsidy and an extra building permit!', c_fest: 'The festival of lights fills the town.', c_plumb: 'A pipe has burst.', c_celebrity: 'A film star stays with you.',
     winner: '{n} wins!', whyrounds: 'The last round is complete.', whytarget: 'The empire target is reached.', whysolvent: 'Only one company is left.', playAgain: 'New game', score: 'Score: cash, land, buildings and reputation', rep: 'Reputation', cash: 'Cash', property: 'Property',
     cineLand: 'A new property', cineGuests: 'Guests arrive', cineTour: 'The resort is complete', cineVictory: 'The greatest hotel empire', beatArrive: 'The survey team arrives.', beatSurvey: 'The boundaries are marked.', beatSign: 'The sign is up, the flag is flying.', beatPlan: 'This could be the resort.', beatDrive: 'The driveway is laid.', beatGate: 'The gate gets its sign and lights.', beatFirst: 'The first guest drives in.', beatTour1: 'Every building is complete.', beatTour2: 'The resort glows into the night.',
-    b_site: 'Excavators prepare the ground.', b_frame: 'Foundations and scaffolding rise.', b_walls: 'Walls, windows and roof follow.', b_open: '{p}: now open!', resort: 'Resort', stage: 'Construction stage', film: 'Play film', filmLand: 'Land purchase', filmGate: 'Entrance', filmGuest: 'Guests', filmTour: 'Fly-around', attraction: 'Follow attraction', rotate: 'Rotate', dice: 'Dice', victoryF: 'Victory', more: 'General scenes', forSale: 'Take over from {n}', gl: '3D graphics are not available. The game shows a simplified view.', resume: 'Resume', rules: 'Rules', rClassic: 'Classic rules', rEmpire: 'Empire rules', nClassic: 'One die, bank and town hall, free spaces, your own throw for the nights, auctions. The last player with money wins.', nEmpire: 'Two dice, seasons, tourism, events, renovations and tourists.', classicTag: 'Classic', again: 'Roll again', againMsg: '{n} threw a 6 and rolls again.', freeTag: 'free', nightsAsk: 'How many nights will you stay?', rollNights: 'Roll for the nights', perNight: 'per night', nightsMsg: '{a} stays for {n} nights.', debt: 'You must pay {t}', debtNote: 'Your money is not enough. Choose a property for the auction.', debtSite: 'If you auction this plot, the construction costs are cancelled.', auction: 'Auction', aHigh: 'Highest bid', aNone: 'No bid yet', aAsk: '{n}, would you like to bid?', aPass: 'Pass', aBid: 'Bid {t}', bidMsg: '{a} bids {t}', passMsg: '{a} passes', soldMsg: '{b} buys {r} for {t}', soldBank: 'Nobody bids. {r} goes to the bank.', brokeMsg: '{a} cannot pay {t} and must auction property.', open: 'Open', bankF: 'Bank', hallF: 'Town hall', hallMsg: '{a} passes the town hall: one entrance is now possible for each hotel.', hallNone: '{a} passes the town hall but has no hotel yet.', fentF: 'One free entrance', fbuildF: 'One free building stage', w_bank: 'Bank', w_auction: 'Auction', w_auctionbuy: 'Bought at auction', details: 'Details', menu: 'Menu', all: 'All resorts'
+    b_site: 'Excavators prepare the ground.', b_frame: 'Foundations and scaffolding rise.', b_walls: 'Walls, windows and roof follow.', b_open: '{p}: now open!', resort: 'Resort', stage: 'Construction stage', film: 'Play film', filmLand: 'Land purchase', filmGate: 'Entrance', filmGuest: 'Guests', filmTour: 'Fly-around', attraction: 'Follow attraction', rotate: 'Rotate', dice: 'Dice', victoryF: 'Victory', more: 'General scenes', forSale: 'Take over from {n}', gl: '3D graphics are not available. The game shows a simplified view.', resume: 'Resume', rules: 'Rules', rClassic: 'Classic rules', rEmpire: 'Empire rules', nClassic: 'One die, bank and town hall, free spaces, your own throw for the nights, auctions. The last player with money wins.', nEmpire: 'Two dice, seasons, tourism, events, renovations and tourists.', classicTag: 'Classic', again: 'Roll again', againMsg: '{n} threw a 6 and rolls again.', freeTag: 'free', nightsAsk: 'How many nights will you stay?', rollNights: 'Roll for the nights', perNight: 'per night', nightsMsg: '{a} stays for {n} nights.', debt: 'You must pay {t}', debtNote: 'Your money is not enough. Choose a property for the auction.', debtSite: 'If you auction this plot, the construction costs are cancelled.', auction: 'Auction', aHigh: 'Highest bid', aNone: 'No bid yet', aAsk: '{n}, would you like to bid?', aPass: 'Pass', aBid: 'Bid {t}', bidMsg: '{a} bids {t}', passMsg: '{a} passes', soldMsg: '{b} buys {r} for {t}', soldBank: 'Nobody bids. {r} goes to the bank.', brokeMsg: '{a} cannot pay {t} and must auction property.', open: 'Open', board: 'Board', bCoast: 'Resort coast', nCoast: 'Nine resorts in a wide landscape', bBlue: 'Blue board', nBlue: 'Eight hotels on three arms, one in the middle', bankF: 'Bank', hallF: 'Town hall', hallMsg: '{a} passes the town hall: one entrance is now possible for each hotel.', hallNone: '{a} passes the town hall but has no hotel yet.', fentF: 'One free entrance', fbuildF: 'One free building stage', w_bank: 'Bank', w_auction: 'Auction', w_auctionbuy: 'Bought at auction', details: 'Details', menu: 'Menu', all: 'All resorts'
   }
 };
 // Story beats for the resort-specific scenes: main building (material) and leisure park.
 const STORY = {
   de: {
+    "plaza": ["Etage für Etage wächst der Stufenturm.", ["Der Sockel für den Dachgarten entsteht.", "Der Pool wird gefüllt.", "Liegen und Sonnenschirme kommen.", "Der Dachgarten ist eröffnet!"]], "avenue": ["Maurer setzen Backstein auf hellen Sockel.", ["Der Rasen wird angelegt.", "Der See füllt sich.", "Der Musikpavillon steht.", "Der Stadtpark ist eröffnet!"]], "safari": ["Das große Dach wird mit Stroh gedeckt.", ["Die Wasserstelle wird gegraben.", "Akazien werden gepflanzt.", "Die ersten Tiere kommen zum Trinken.", "Die Wasserstelle ist eröffnet!"]], "palms": ["Holzbalken tragen das große Schwungdach.", ["Die Lagune wird ausgehoben.", "Eine kleine Insel mit Palme entsteht.", "Die Strandbar öffnet.", "Die Lagune ist eröffnet!"]], "belle": ["Steinmetze bauen die helle Fassade, dann folgt das Schieferdach.", ["Wege teilen den Garten.", "Der Brunnen springt an.", "Die Blumenbeete blühen.", "Der Garten ist eröffnet!"]], "cross": ["Block für Block entsteht der weite Bogen.", ["Das Becken wird gebaut.", "Rote Felsen rahmen den Park.", "Die ersten Kängurus schauen vorbei.", "Der Outback-Park ist eröffnet!"]], "maharani": ["Bögen und Säulen tragen die große Kuppel.", ["Die Wasserbecken werden gebaut.", "Fontänen steigen auf.", "Der Elefant ist festlich geschmückt.", "Der Wassergarten ist eröffnet!"]], "hinode": ["Zimmerleute setzen Dach über Dach.", ["Der Teich wird angelegt.", "Die rote Brücke spannt sich über das Wasser.", "Die Kirschbäume blühen.", "Der Koi-Garten ist eröffnet!"]],
     alpine: ['Zimmerleute stellen die Balken auf den Natursteinsockel.', ['Der Kletterfelsen wächst neben den Seilbahnstützen.', 'Die Schienen der Bergachterbahn werden verlegt.', 'Die Gondeln schweben los, der erste Wagen fährt.', 'Der Alpine Abenteuerpark ist eröffnet!']], coral: ['Ein Lastkahn bringt helle Steine für die Strandterrassen.', ['Die Lagune wird ausgehoben.', 'Wasser füllt die Becken, der Rutschenturm steht.', 'Die ersten Gäste rutschen.', 'Der tropische Wasserpark ist eröffnet!']],
     skyline: ['Stahlrahmen und Glasfassade wachsen Etage für Etage.', ['Ein Pavillon trägt den neuen Dachgarten.', 'Das Riesenrad wird auf dem Dach montiert.', 'Freifallturm und Karussell starten.', 'Der Vergnügungspark über der Stadt ist eröffnet!']], chateau: ['Steinmetze setzen Pilaster, Türme und Schieferdächer.', ['Wege entfalten sich im Park.', 'Hecken wachsen zu Labyrinthen.', 'Brunnen springen an, die Schwäne kommen.', 'Die Königlichen Gärten sind eröffnet!']],
     oasis: ['Sandsteinblöcke tragen die türkisfarbene Kuppel.', ['Im Sand entsteht ein tiefes Becken.', 'Wasser füllt die Oase, der Pavillon steht.', 'Fontänen steigen, die Karawane zieht vorbei.', 'Die leuchtende Oase ist eröffnet!']], sakura: ['Holzverbindungen halten Dach über Dach.', ['Die rote Brücke wird gebaut.', 'Die Teiche füllen sich, die Pagode wächst.', 'Kirschbäume blühen, die kleine Bahn fährt.', 'Der Japanische Garten ist eröffnet!']],
     adriatica: ['Maurer verputzen die Terrassen, dann folgen Terrakottaziegel.', ['Die Kaimauer entsteht.', 'Stege und Leuchtturm wachsen.', 'Boote laufen ein, der Beachclub öffnet.', 'Marina und Beachclub sind eröffnet!']], neon: ['Geschwungene Etagen bekommen leuchtende Neonbänder.', ['Die Stützen des Riesenrads stehen.', 'Achterbahn und Karussell werden montiert.', 'Die erste Fahrt beginnt!', 'Der Vergnügungspark ist eröffnet!']], emerald: ['Baumstämme werden zu Wänden, die Glashalle entsteht.', ['Hohe Masten stehen zwischen den Bäumen.', 'Hängebrücken und Gleise verbinden den Wald.', 'Die Seilrutsche und die Waldbahn starten.', 'Der Waldabenteuer-Park ist eröffnet!']]
   },
   en: {
+    "plaza": ["The stepped tower rises floor by floor.", ["The base of the roof garden takes shape.", "The pool is filled.", "Loungers and parasols arrive.", "The roof garden is open!"]], "avenue": ["Masons set brick on a pale base.", ["The lawn is laid.", "The lake fills.", "The music pavilion stands.", "The city park is open!"]], "safari": ["The great roof is covered with thatch.", ["The water hole is dug.", "Acacia trees are planted.", "The first animals come to drink.", "The water hole is open!"]], "palms": ["Wooden beams carry the great sweeping roof.", ["The lagoon is dug out.", "A small island with a palm appears.", "The beach bar opens.", "The lagoon is open!"]], "belle": ["Masons build the pale façade, the slate roof follows.", ["Paths divide the garden.", "The fountain starts.", "The flower beds bloom.", "The garden is open!"]], "cross": ["The wide curve grows block by block.", ["The pool is built.", "Red rocks frame the park.", "The first kangaroos visit.", "The outback park is open!"]], "maharani": ["Arches and columns carry the great dome.", ["The water basins are built.", "Fountains rise.", "The elephant wears festive cloth.", "The water garden is open!"]], "hinode": ["Carpenters set roof above roof.", ["The pond is laid out.", "The red bridge spans the water.", "The cherry trees bloom.", "The koi garden is open!"]],
     alpine: ['Carpenters raise the beams on a natural stone base.', ['The climbing rock grows beside the cable car towers.', 'The mountain coaster track is laid.', 'Gondolas glide off and the first car runs.', 'The alpine adventure park is open!']], coral: ['A barge brings pale stone for the beach terraces.', ['The lagoon is dug out.', 'Water fills the pools, the slide tower stands.', 'The first guests slide down.', 'The tropical water park is open!']],
     skyline: ['Steel frame and glass façade rise floor by floor.', ['A pavilion carries the new roof garden.', 'The observation wheel is assembled on the roof.', 'The drop tower and carousel start.', 'The amusement complex above the city is open!']], chateau: ['Masons set pilasters, towers and slate roofs.', ['Paths unfold through the park.', 'Hedges grow into mazes.', 'Fountains start and the swans arrive.', 'The royal gardens are open!']],
     oasis: ['Sandstone blocks carry the turquoise dome.', ['A deep basin appears in the sand.', 'Water fills the oasis, the pavilion stands.', 'Fountains rise and the caravan passes by.', 'The illuminated oasis is open!']], sakura: ['Wooden joints hold roof above roof.', ['The red bridge is built.', 'The ponds fill and the pagoda grows.', 'Cherry trees bloom and the little train runs.', 'The Japanese garden is open!']],
@@ -1714,10 +1939,10 @@ const HOWTO_CLASSIC = {
 };
 
 /* ==================== 15. SETTINGS AND SAVE MANAGER ==================== */
-const Settings = {lang: /^de/i.test(navigator.language || '') ? 'de' : 'en', cine: 'full', reduced: !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), gfx: matchMedia('(max-width: 900px)').matches || matchMedia('(pointer: coarse)').matches ? 'medium' : 'high', sound: true, day: 'auto', credits: false};
+const Settings = {board: 'coast', lang: /^de/i.test(navigator.language || '') ? 'de' : 'en', cine: 'full', reduced: !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), gfx: matchMedia('(max-width: 900px)').matches || matchMedia('(pointer: coarse)').matches ? 'medium' : 'high', sound: true, day: 'auto', credits: false};
 const Store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }, del(k) { try { localStorage.removeItem(k); } catch (e) { /* optional */ } },
-  settings() { const s = this.get(Config.SETTINGS); if (!s) return; const ok = {lang: ['de', 'en'], cine: ['full', 'short', 'first', 'off'], gfx: ['low', 'medium', 'high'], day: ['auto', 'day', 'night']}; for (const k in Settings) if (ok[k] ? ok[k].includes(s[k]) : typeof s[k] === 'boolean') Settings[k] = s[k]; },
+  settings() { const s = this.get(Config.SETTINGS); if (!s) return; const ok = {lang: ['de', 'en'], cine: ['full', 'short', 'first', 'off'], gfx: ['low', 'medium', 'high'], day: ['auto', 'day', 'night'], board: Object.keys(BOARDS)}; for (const k in Settings) if (ok[k] ? ok[k].includes(s[k]) : typeof s[k] === 'boolean') Settings[k] = s[k]; },
   saveSettings() { this.set(Config.SETTINGS, Settings); }, load() { const s = this.get(Config.SAVE); return s && Rules.valid(s) ? s : null; }, save(s) { if (s.over) this.del(Config.SAVE); else this.set(Config.SAVE, s); }
 };
 
@@ -1739,7 +1964,7 @@ const UI = {
 
   /* ----- Pictures rendered from the same 3D models ----- */
   thumb(r, stage, ghost, night) {
-    const key = [r.i, stage, ghost || 0, night ? 1 : 0].join(); if (this.thumbs[key]) return this.thumbs[key]; if (!GL.ok) return '';
+    const key = [r.id, stage, ghost || 0, night ? 1 : 0].join(); if (this.thumbs[key]) return this.thumbs[key]; if (!GL.ok) return '';
     const W = 420, H = 280, cv = GL.canvas; if (cv.width < W || cv.height < H) return ''; const P = World.parts[r.i], L = [{m: World.sea}, {m: World.terrain}, {m: P.pad}]; if (!stage) L.push({m: P.wild}); if (stage === 1) L.push({m: P.site}, {m: P.siteSign, decal: true});
     for (let s = 2; s <= stage; s++) L.push({m: P.st[s]}); if (ghost) for (let s = Math.max(2, stage + 1); s <= ghost; s++) L.push({m: P.st[s], ghost: 0.8}); if (stage === 6 || ghost === 6) for (const a of P.act) if (a.st <= stage) { const p = a.f(3); L.push({m: a.m, M: M4.trs(r.x + p[0], p[1], r.z + p[2], p[3], p[4], p[5])}); }
     const c = {fov: 0.55, at: [r.x, 1.6, r.z - 0.2], eye: [r.x + 10, 13.5, r.z + 27]}; GL.render(L, c, {t: 3, night: night ? 1 : 0, focus: [r.x, 0, r.z], span: 17, fog: 60}, W, H); const o = document.createElement('canvas'); o.width = W; o.height = H; o.getContext('2d').drawImage(cv, 0, cv.height - H, W, H, 0, 0, W, H); World.shadowTick = 0; try { return (this.thumbs[key] = o.toDataURL('image/jpeg', 0.82)); } catch (e) { return ''; }
@@ -1756,15 +1981,16 @@ const UI = {
   screen(n) { document.body.dataset.screen = n; ['title', 'setup', 'game', 'showcase'].forEach(k => { $('#' + k).hidden = k !== n; }); this.modal(null); this.toastClear(); resize(); },
   texts() { document.documentElement.lang = Settings.lang; document.title = 'Grand Resort Empire'; },
   title() {
-    this.texts(); this.sel = -1; World.select = -1; World.ghost = null; Game.stop(); World.pieces = null; World.classic = true; World.view = RESORTS.map(r => ({stage: 6, owner: r.i % 6, ent: [r.spots[1], r.spots[r.spots.length - 2]]})).map((q, i, all) => { const seen = {}; for (let k = 0; k < i; k++) all[k].ent.forEach(e => { seen[e] = 1; }); q.ent = RESORTS[i].spots.filter(e => !seen[e]).slice(0, 2); return q; }); World.colors = Config.COLORS.map(css2rgb); World.nightGoal = 0; this.flight = 0; this.screen('title');
+    if (World.set !== Board.id) return World.load(Board.id, () => this.title()); this.texts(); this.sel = -1; World.select = -1; World.ghost = null; Game.stop(); World.pieces = null; World.classic = true; World.view = RESORTS.map(r => ({stage: 6, owner: r.i % 6, ent: [r.spots[1], r.spots[r.spots.length - 2]]})).map((q, i, all) => { const seen = {}; for (let k = 0; k < i; k++) all[k].ent.forEach(e => { seen[e] = 1; }); q.ent = RESORTS[i].spots.filter(e => !seen[e]).slice(0, 2); return q; }); World.colors = Config.COLORS.map(css2rgb); World.nightGoal = 0; this.flight = 0; this.screen('title');
     const has = !!Store.load(), hub = /\/games\//.test(location.pathname), b = (id, k, c, dis) => `<button class="${c || ''}" data-do="${id}" ${dis ? 'disabled' : ''}>${this.t(k)}</button>`;
     $('#title').innerHTML = `<div class="brand"><div class="crest">${this.icon('hub', '', 72)}</div><h1>Grand Resort<span>Empire</span></h1><p>${this.t('tagline')}</p></div><nav class="menu" aria-label="${this.t('menu')}">${has ? b('cont', 'cont', 'gold') + b('new', 'newGame') : b('new', 'newGame', 'gold') + b('cont', 'cont', '', true)}${b('quick', 'quick')}<div class="two">${b('hotels', 'hotels')}${b('cinema', 'cinema')}</div><div class="two">${b('show', 'show')}${b('how', 'how')}</div>${b('settings', 'settings')}</nav><div class="corner"><button class="pill" data-do="lang" lang="${Settings.lang === 'de' ? 'en' : 'de'}">${Settings.lang === 'de' ? 'English' : 'Deutsch'}</button>${hub ? `<a class="pill" href="../index.html">${this.t('home')}</a>` : ''}</div>`;
     if (!GL.ok && !this.warned) { this.warned = 1; this.toast(this.t('gl'), 'info', 5000); }
   },
+  boards(on) { return [['coast', 'Coast'], ['blue', 'Blue']].map(q => `<button data-do="board" data-b="${q[0]}" aria-pressed="${on === q[0]}"><b>${this.t('b' + q[1])}</b><small>${this.t('n' + q[1])}</small></button>`).join(''); },
   setup() {
-    const D = this.draft = this.draft || {players: [{name: Settings.lang === 'de' ? 'Spieler 1' : 'Player 1', ai: ''}, {name: 'Sophia', ai: 'strategic'}, {name: 'Leopold', ai: 'relaxed'}], classic: true, length: 'quick', win: 'solvent', family: false, tourists: true, credits: Settings.credits}; D.players.forEach((p, i) => { if (!p.color) p.color = Config.COLORS.find(c => !D.players.some(q => q.color === c)); if (!p.piece) p.piece = Config.PIECES[i]; }); this.screen('setup');
+    const D = this.draft = this.draft || {players: [{name: Settings.lang === 'de' ? 'Spieler 1' : 'Player 1', ai: ''}, {name: 'Sophia', ai: 'strategic'}, {name: 'Leopold', ai: 'relaxed'}], classic: true, length: 'quick', win: 'solvent', family: false, tourists: true, credits: Settings.credits, board: Settings.board}; D.players.forEach((p, i) => { if (!p.color) p.color = Config.COLORS.find(c => !D.players.some(q => q.color === c)); if (!p.piece) p.piece = Config.PIECES[i]; }); this.screen('setup');
     const sel = (k, v, o, l) => `<label>${l}<select data-set="${k}">${o.map(q => `<option value="${q[0]}" ${q[0] === v ? 'selected' : ''}>${q[1]}</option>`).join('')}</select></label>`, chk = (k, l, n) => `<label class="chk"><input type="checkbox" data-set="${k}" ${D[k] ? 'checked' : ''}><span>${l}${n ? `<small>${n}</small>` : ''}</span></label>`;
-    $('#setup').innerHTML = `<div class="sheet"><header><button class="ic" data-do="title" aria-label="${this.t('back')}">${this.svg('M15 5l-7 7 7 7')}</button><h2>${this.t('newGame')}</h2></header><div class="cols"><section><h3>${this.t('players')}</h3>${D.players.map((p, i) => `<div class="pl-row" style="--c:${p.color}"><button class="veh" data-do="piece" data-i="${i}" aria-label="${this.t('piece')}">${this.pieceSvg(p.piece, p.color)}</button><button class="sw" data-do="color" data-i="${i}" aria-label="${this.t('color')}"></button><input data-name="${i}" maxlength="14" value="${esc(p.name)}" aria-label="${this.t('name')} ${i + 1}"><select data-ai="${i}" aria-label="${this.t('players')} ${i + 1}">${[['', 'human'], ['relaxed', 'relaxed'], ['strategic', 'strategic'], ['tycoon', 'tycoon']].map(o => `<option value="${o[0]}" ${o[0] === p.ai ? 'selected' : ''}>${this.t(o[1])}</option>`).join('')}</select><button class="ic sm" data-do="del" data-i="${i}" aria-label="${this.t('remove')}" ${D.players.length < 3 ? 'disabled' : ''}>${this.svg(this.I.x, 18)}</button></div>`).join('')}<button class="ghost" data-do="add" ${D.players.length > 5 ? 'disabled' : ''}>+ ${this.t('addPlayer')}</button></section><section><h3>${this.t('rules')}</h3><div class="rset" role="group" aria-label="${this.t('rules')}">${[[true, 'Classic'], [false, 'Empire']].map(q => `<button data-do="rules" data-classic="${q[0] ? 1 : ''}" aria-pressed="${D.classic === q[0]}"><b>${this.t('r' + q[1])}</b><small>${this.t('n' + q[1])}</small></button>`).join('')}</div>${D.win === 'solvent' ? '' : sel('length', D.length, [['quick', this.t('short')], ['standard', this.t('standard')], ['extended', this.t('extended')]], this.t('length'))}${sel('win', D.win, [['rounds', this.t('rounds')], ['target', this.t('target') + ' (' + this.money(Config.TARGET[D.length]) + ')'], ['solvent', this.t('solvent')]], this.t('win'))}${D.classic ? '' : chk('family', this.t('family'), this.t('familyNote')) + chk('tourists', this.t('tourists'))}${chk('credits', this.t('credits'))}</section></div><footer><button class="gold big" data-do="start">${this.t('start')}</button></footer></div>`;
+    $('#setup').innerHTML = `<div class="sheet"><header><button class="ic" data-do="title" aria-label="${this.t('back')}">${this.svg('M15 5l-7 7 7 7')}</button><h2>${this.t('newGame')}</h2></header><div class="cols"><section><h3>${this.t('players')}</h3>${D.players.map((p, i) => `<div class="pl-row" style="--c:${p.color}"><button class="veh" data-do="piece" data-i="${i}" aria-label="${this.t('piece')}">${this.pieceSvg(p.piece, p.color)}</button><button class="sw" data-do="color" data-i="${i}" aria-label="${this.t('color')}"></button><input data-name="${i}" maxlength="14" value="${esc(p.name)}" aria-label="${this.t('name')} ${i + 1}"><select data-ai="${i}" aria-label="${this.t('players')} ${i + 1}">${[['', 'human'], ['relaxed', 'relaxed'], ['strategic', 'strategic'], ['tycoon', 'tycoon']].map(o => `<option value="${o[0]}" ${o[0] === p.ai ? 'selected' : ''}>${this.t(o[1])}</option>`).join('')}</select><button class="ic sm" data-do="del" data-i="${i}" aria-label="${this.t('remove')}" ${D.players.length < 3 ? 'disabled' : ''}>${this.svg(this.I.x, 18)}</button></div>`).join('')}<button class="ghost" data-do="add" ${D.players.length > 5 ? 'disabled' : ''}>+ ${this.t('addPlayer')}</button></section><section><h3>${this.t('board')}</h3><div class="rset two" role="group" aria-label="${this.t('board')}">${this.boards(D.board)}</div><h3>${this.t('rules')}</h3><div class="rset" role="group" aria-label="${this.t('rules')}">${[[true, 'Classic'], [false, 'Empire']].map(q => `<button data-do="rules" data-classic="${q[0] ? 1 : ''}" aria-pressed="${D.classic === q[0]}"><b>${this.t('r' + q[1])}</b><small>${this.t('n' + q[1])}</small></button>`).join('')}</div>${D.win === 'solvent' ? '' : sel('length', D.length, [['quick', this.t('short')], ['standard', this.t('standard')], ['extended', this.t('extended')]], this.t('length'))}${sel('win', D.win, [['rounds', this.t('rounds')], ['target', this.t('target') + ' (' + this.money(Config.TARGET[D.length]) + ')'], ['solvent', this.t('solvent')]], this.t('win'))}${D.classic ? '' : chk('family', this.t('family'), this.t('familyNote')) + chk('tourists', this.t('tourists'))}${chk('credits', this.t('credits'))}</section></div><footer><button class="gold big" data-do="start">${this.t('start')}</button></footer></div>`;
   },
   hud() {
     const s = Game.s; if (!s) return; const me = Rules.me(s), sh = this.shown || s.players.map(p => p.cash), sp = Board.spaces[me.pos], se = Rules.season(s); document.body.classList.toggle('family', s.opts.family);
@@ -1850,7 +2076,7 @@ face(k, w) { const G = {green: '<circle cx="16" cy="16" r="10" fill="#2fa84f" st
    Rules first, presentation second. "busy" and state.seq stop double clicks. */
 const Game = {
   s: null, busy: false, run: 0,
-  begin(s) { this.stop(); this.s = s; const run = ++this.run; UI.sel = -1; $('#inspect').hidden = true; document.body.classList.remove('insp'); UI.shown = null; World.classic = !!s.opts.classic; World.sync(s); World.setPieces(s); World.nightGoal = 0; Director.seen = {}; UI.screen('game'); Cam.go(Cam.overview(), true); Cam.mode = 'overview'; this.busy = false; UI.hud(); this.next(run); },
+  begin(s) { this.stop(); const id = s.opts.board || 'coast'; if (World.set !== id || Board.id !== id) return World.load(id, () => this.begin(s)); Settings.board = id; Store.saveSettings(); this.s = s; const run = ++this.run; UI.sel = -1; $('#inspect').hidden = true; document.body.classList.remove('insp'); UI.shown = null; World.classic = !!s.opts.classic; World.sync(s); World.setPieces(s); World.nightGoal = 0; Director.seen = {}; UI.screen('game'); Cam.go(Cam.overview(), true); Cam.mode = 'overview'; this.busy = false; UI.hud(); this.next(run); },
   stop() { this.run++; this.busy = false; if (Director.cur) { Director.cur.end = null; Director.finish(); } if (UI.paperEnd) UI.paperEnd(); this.s = null; clearTimeout(this.timer); },
   wait(ms) { return new Promise(r => setTimeout(r, Settings.cine === 'off' ? ms * 0.35 : Settings.cine === 'short' ? ms * 0.6 : ms)); },
   daylight() { const s = this.s, m = Settings.day; World.nightGoal = m === 'day' ? 0 : m === 'night' ? 1 : s ? [0, 0, 0, 0, 0.55, 1, 1, 0.45][(s.round - 1) % 8] : 0; },
@@ -1904,7 +2130,7 @@ const Showcase = {
   apply() { World.colors = Config.COLORS.map(css2rgb); World.view = RESORTS.map((r, i) => ({stage: i === this.r ? this.stage : 6, owner: i === this.r && !this.stage ? -1 : i % 6, ent: i === this.r && this.stage >= 2 ? [this.gateSpot()] : []})); World.nightGoal = this.night ? 1 : 0; this.follow = false; const r = RESORTS[this.r], w = Cam.W > 760 || Cam.W > Cam.H; Cam.go({x: r.x + (w ? 3.5 : 0), y: 1.2, z: r.z + (w ? 0 : 5), yaw: 0.45, pitch: 0.5, dist: w ? 34 : 56}); this.draw(); },
   films() { const r = RESORTS[this.r]; return [['land', UI.t('filmLand')]].concat([2, 3, 4, 5, 6].map(s => ['b' + s, UI.part(r, s)])).concat([['gate', UI.t('filmGate')], ['guest', UI.t('filmGuest')], ['tour', UI.t('filmTour')]]); },
   draw() {
-    const r = RESORTS[this.r], cin = this.mode === 'cinema'; $('#showcase').innerHTML = `<div class="sheet side"><header><button class="ic" data-do="title" aria-label="${UI.t('back')}">${UI.svg('M15 5l-7 7 7 7')}</button><h2>${UI.t(this.mode === 'hotels' ? 'hotels' : cin ? 'cinema' : 'show')}</h2></header><div class="chips" role="group" aria-label="${UI.t('resort')}">${RESORTS.map(q => `<button data-sr="${q.i}" aria-pressed="${q.i === this.r}" style="--c:${q.tint}">${esc(q.name)}</button>`).join('')}</div><p class="sub">${r[Settings.lang][0]}</p>${cin ? '' : `<h3>${UI.t('stage')}</h3><div class="stages">${[0, 1, 2, 3, 4, 5, 6].map(s => `<button data-ss="${s}" aria-pressed="${s === this.stage}"><b>${s}</b><span>${UI.part(r, s)}</span></button>`).join('')}</div>`}<div class="row"><button data-do="sday">${UI.t(this.night ? 'dayOn' : 'night')}</button><button data-do="sspin" aria-pressed="${this.spin}">${UI.t('rotate')}</button>${this.stage === 6 && !cin ? `<button data-do="sride">${UI.t('attraction')}</button>` : ''}</div>${this.mode === 'hotels' ? '' : `<h3>${UI.t('film')}</h3><div class="films">${this.films().map(f => `<button data-film="${f[0]}">${UI.svg(UI.I.film, 20)}<span>${esc(f[1])}</span></button>`).join('')}</div><h3>${UI.t('more')}</h3><div class="films">${[['dice', UI.t('dice')], ['permit', UI.t('permitDie')], ['deal', UI.t('invest')], ['victory', UI.t('victoryF')]].map(f => `<button data-film="${f[0]}">${UI.svg(UI.I.film, 20)}<span>${f[1]}</span></button>`).join('')}</div>`}</div>`;
+    const r = RESORTS[this.r], cin = this.mode === 'cinema'; $('#showcase').innerHTML = `<div class="sheet side"><header><button class="ic" data-do="title" aria-label="${UI.t('back')}">${UI.svg('M15 5l-7 7 7 7')}</button><h2>${UI.t(this.mode === 'hotels' ? 'hotels' : cin ? 'cinema' : 'show')}</h2></header><div class="chips" role="group" aria-label="${UI.t('resort')}">${RESORTS.map(q => `<button data-sr="${q.i}" aria-pressed="${q.i === this.r}" style="--c:${q.tint}">${esc(q.name)}</button>`).join('')}</div><p class="sub">${r[Settings.lang][0]}</p><div class="rset two" role="group" aria-label="${UI.t('board')}">${UI.boards(Board.id)}</div>${cin ? '' : `<h3>${UI.t('stage')}</h3><div class="stages">${[0, 1, 2, 3, 4, 5, 6].map(s => `<button data-ss="${s}" aria-pressed="${s === this.stage}"><b>${s}</b><span>${UI.part(r, s)}</span></button>`).join('')}</div>`}<div class="row"><button data-do="sday">${UI.t(this.night ? 'dayOn' : 'night')}</button><button data-do="sspin" aria-pressed="${this.spin}">${UI.t('rotate')}</button>${this.stage === 6 && !cin ? `<button data-do="sride">${UI.t('attraction')}</button>` : ''}</div>${this.mode === 'hotels' ? '' : `<h3>${UI.t('film')}</h3><div class="films">${this.films().map(f => `<button data-film="${f[0]}">${UI.svg(UI.I.film, 20)}<span>${esc(f[1])}</span></button>`).join('')}</div><h3>${UI.t('more')}</h3><div class="films">${[['dice', UI.t('dice')], ['permit', UI.t('permitDie')], ['deal', UI.t('invest')], ['victory', UI.t('victoryF')]].map(f => `<button data-film="${f[0]}">${UI.svg(UI.I.film, 20)}<span>${f[1]}</span></button>`).join('')}</div>`}</div>`;
   },
   async film(k) {
     if (Director.cur || !$('#paper').hidden) return; this.follow = false; const r = RESORTS[this.r], v = World.view, o = {always: true}, q = v[this.r], sp = this.gateSpot(), old = [q.stage, q.ent], set = (s, e) => { q.stage = s; q.ent = e ? [sp] : []; };
@@ -1919,7 +2145,8 @@ const Showcase = {
 /* ==================== 19. INPUT ==================== */
 const DO = {
   new() { UI.setup(); }, title() { UI.title(); }, cont() { const s = Store.load(); if (s) Game.begin(s); }, how() { UI.howto(); }, settings() { UI.settings(); }, hotels() { Showcase.open('hotels'); }, cinema() { Showcase.open('cinema'); }, show() { Showcase.open('show'); }, lang() { Settings.lang = Settings.lang === 'de' ? 'en' : 'de'; Store.saveSettings(); UI.draft = null; UI.title(); },
-  quick() { Game.begin(Rules.newGame({length: 'quick', classic: true, win: 'rounds', credits: Settings.credits, players: [{name: Settings.lang === 'de' ? 'Sie' : 'You', color: Config.COLORS[1], piece: 'roadster'}, {name: 'Sophia', color: Config.COLORS[0], piece: 'limo', ai: 'strategic'}, {name: 'Leopold', color: Config.COLORS[2], piece: 'camper', ai: 'relaxed'}]})); },
+  board(b) { const id = b.dataset.b; if (document.body.dataset.screen === 'setup') { UI.draft.board = id; UI.setup(); return; } if (id === Board.id || Director.cur) return; Settings.board = id; Store.saveSettings(); World.load(id, () => { Showcase.r = 0; Showcase.open(Showcase.mode); }); },
+  quick() { Game.begin(Rules.newGame({board: Settings.board, length: 'quick', classic: true, win: 'rounds', credits: Settings.credits, players: [{name: Settings.lang === 'de' ? 'Sie' : 'You', color: Config.COLORS[1], piece: 'roadster'}, {name: 'Sophia', color: Config.COLORS[0], piece: 'limo', ai: 'strategic'}, {name: 'Leopold', color: Config.COLORS[2], piece: 'camper', ai: 'relaxed'}]})); },
   rules(b) { const c = !!b.dataset.classic; if (UI.draft.classic !== c) { UI.draft.classic = c; UI.draft.win = c ? 'solvent' : 'rounds'; } UI.setup(); },
   start() { const d = UI.draft; d.players.forEach((p, i) => { p.name = p.name.trim() || UI.t('players') + ' ' + (i + 1); }); Game.begin(Rules.newGame(d)); }, add() { UI.draft.players.push({name: ['Amelie', 'Matteo', 'Yuki', 'Henri', 'Clara'][UI.draft.players.length % 5], ai: 'strategic'}); UI.setup(); }, del(b) { UI.draft.players.splice(+b.dataset.i, 1); UI.setup(); },
   color(b) { const P = UI.draft.players, p = P[+b.dataset.i], free = Config.COLORS.filter(c => c === p.color || !P.some(q => q.color === c)); p.color = free[(free.indexOf(p.color) + 1) % free.length]; UI.setup(); }, piece(b) { const p = UI.draft.players[+b.dataset.i]; p.piece = Config.PIECES[(Config.PIECES.indexOf(p.piece) + 1) % Config.PIECES.length]; UI.setup(); },
@@ -1966,16 +2193,20 @@ function frame(now) {
   requestAnimationFrame(frame); if (document.hidden) { last = now; return; } const raw = (now - last) / 1000 || 0.016, dt = Math.min(0.06, raw); last = now; if (!World.view) return; if (!Settings.reduced || Director.cur) World.t += dt; frames++;
   if (raw > 0.045 && raw < 0.5) slow++; if (frames % 90 === 0) { if (slow > 55 && autoScale > 0.5) { autoScale = Math.max(0.5, autoScale * 0.82); resize(); } slow = 0; }
   if (!Director.cur) World.nightOverride = null; const ng = World.nightOverride != null ? World.nightOverride : World.nightGoal; World.night += (ng - World.night) * (World.nightOverride != null ? 1 - Math.exp(-dt * 9) : 1 - Math.exp(-dt * 1.4));
-  const scr = document.body.dataset.screen; if (Director.cur) Director.update(dt); else if (scr === 'title' || scr === 'setup') { const t = Settings.reduced ? 20 : (UI.flight += dt), i = Math.floor(t / 9) % 9, k = t / 9 % 1, o = [2, 7, 3, 0, 4, 1, 8, 5, 6], A = RESORTS[o[i]], B = RESORTS[o[(i + 1) % 9]], m = smooth(span(k, 0.55, 1)), wide = Cam.W > 800; Cam.g = null; Cam.shot({x: lerp(A.x, B.x, m) + (wide ? -5 : 0), y: 2, z: lerp(A.z, B.z, m) + (wide ? 0 : 6), az: t * 0.055 - 0.4, el: 0.44 + Math.sin(m * Math.PI) * 0.12, d: 32 + Math.sin(m * Math.PI) * 26}); if (Settings.day === 'auto') World.nightGoal = Math.floor(t / 27) % 2 ? 0.95 : 0; }
+  const scr = document.body.dataset.screen; if (Director.cur) Director.update(dt); else if (scr === 'title' || scr === 'setup') { const t = Settings.reduced ? 20 : (UI.flight += dt), n = RESORTS.length, i = Math.floor(t / 9) % n, k = t / 9 % 1, o = [2, 7, 3, 0, 4, 1, 8, 5, 6].filter(v => v < n), A = RESORTS[o[i]], B = RESORTS[o[(i + 1) % n]], m = smooth(span(k, 0.55, 1)), wide = Cam.W > 800; Cam.g = null; Cam.shot({x: lerp(A.x, B.x, m) + (wide ? -5 : 0), y: 2, z: lerp(A.z, B.z, m) + (wide ? 0 : 6), az: t * 0.055 - 0.4, el: 0.44 + Math.sin(m * Math.PI) * 0.12, d: 32 + Math.sin(m * Math.PI) * 26}); if (Settings.day === 'auto') World.nightGoal = Math.floor(t / 27) % 2 ? 0.95 : 0; }
   else { if (scr === 'showcase') { if (Showcase.held > 0) Showcase.held -= dt; else if (Showcase.follow && World.parts[Showcase.r].follow) { const f = World.parts[Showcase.r].follow(World.t), r = RESORTS[Showcase.r]; Cam.g = null; const q = 1 - Math.exp(-dt * 3); Cam.x += (r.x + f[0] - Cam.x) * q; Cam.y += (f[1] - Cam.y) * q; Cam.z += (r.z + f[2] - Cam.z) * q; Cam.dist += (13 - Cam.dist) * q * 0.5; } else if (Showcase.spin && !Settings.reduced && !Cam.g) Cam.yaw += dt * 0.12; } Cam.update(dt); }
   World.focus = scr === 'showcase' ? Showcase.r : scr === 'game' && Cam.dist < 60 ? UI.sel : -1; if (Cam.eye[1] < 1) Cam.eye[1] = 1; const cam = {eye: Cam.eye, at: Cam.at, fov: Cam.fov, dist: Cam.dist}, L = World.items(cam), c = $('#world'), near = Cam.dist < 60;
-  if (GL.ok) { const sp = near ? clamp(Cam.dist * 0.75, 20, 45) : 74, still = !Director.cur && frames % 3 && World.shadowTick; World.shadowTick = 1; const f = near ? [Cam.at[0], 0, Cam.at[2]] : [0, 0, -4]; const key = Math.round(f[0] * 2) + ',' + Math.round(f[2] * 2) + ',' + Math.round(sp); const keep = still && key === World.shKey; World.shKey = key; GL.render(L, cam, {t: World.t, night: World.night, focus: f, span: sp, lod: Cam.dist > (GL.quality === 'high' ? 110 : GL.quality === 'medium' ? 64 : 34), fog: Math.max(130, Cam.dist * 0.95)}, c.width, c.height, keep); }
+  if (GL.ok) { const sp = near ? clamp(Cam.dist * 0.75, 20, 45) : Board.id === 'blue' ? 62 : 74, still = !Director.cur && frames % 3 && World.shadowTick; World.shadowTick = 1; const f = near ? [Cam.at[0], 0, Cam.at[2]] : [0, 0, Board.id === 'blue' ? -2 : -4]; const key = Math.round(f[0] * 2) + ',' + Math.round(f[2] * 2) + ',' + Math.round(sp); const keep = still && key === World.shKey; World.shKey = key; GL.render(L, cam, {t: World.t, night: World.night, focus: f, span: sp, lod: Cam.dist > (GL.quality === 'high' ? 110 : GL.quality === 'medium' ? 64 : 34), fog: Math.max(130, Cam.dist * 0.95)}, c.width, c.height, keep); }
   else if (!GL.gl) { const k = [Cam.x, Cam.z, Cam.dist, Cam.yaw, Cam.pitch].map(v => v.toFixed(1)).join() + JSON.stringify(World.view) + c.width + ',' + c.height; if (!Flat.cam || (k !== Flat.key && now - flatAt > 700)) { flatAt = now; Flat.cam = {eye: cam.eye.slice(), at: cam.at.slice(), fov: cam.fov}; Flat.next = k; } Flat.render(c, L, Flat.cam, null, c.width, c.height, Flat.next); }
+}
+// Runs a generator in small steps, so the loading screen can move.
+function runJob(job, done) {
+  const box = $('#load'), bar = $('#load i'); box.hidden = false; bar.style.width = '0'; $('#load p').textContent = UI.t('loading');
+  const step = () => { const t = performance.now(); let q; do { q = job.next(); if (!q.done) bar.style.width = Math.round(q.value * 100) + '%'; } while (!q.done && performance.now() - t < 24); if (q.done) { box.hidden = true; done(); } else setTimeout(step, 0); }; setTimeout(step, 30);
 }
 function boot() {
   if (/\/games\//.test(location.pathname)) { const l = document.createElement('link'); l.rel = 'apple-touch-icon'; l.href = '../assets/grandResortEmpire_icon.png'; document.head.append(l); }   // home screen icon inside GameHub
-  Store.settings(); applySettings(); const c = $('#world'); GL.init(c); GL.canvas = c; Pointers.wire(c); const job = World.build(), bar = $('#load i'); $('#load p').textContent = UI.t('loading');
-  const step = () => { const t = performance.now(); let r; do { r = job.next(); if (!r.done) bar.style.width = Math.round(r.value * 100) + '%'; } while (!r.done && performance.now() - t < 24); if (r.done) { $('#load').hidden = true; UI.title(); requestAnimationFrame(frame); } else setTimeout(step, 0); }; setTimeout(step, 30);
+  Store.settings(); applySettings(); const c = $('#world'); GL.init(c); GL.canvas = c; Pointers.wire(c); Board.use(Settings.board); runJob(World.build(), () => { UI.title(); requestAnimationFrame(frame); });
   addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 250));
 }
 boot();
