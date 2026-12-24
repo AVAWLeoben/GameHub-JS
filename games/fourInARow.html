@@ -1,0 +1,912 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Vier gewinnt / Four in a Row for children of 4-5 years.
+     One file, no libraries. The code is ES5 and the CSS avoids grid, clamp(), gap and
+     custom properties on purpose: the target is an iPad 3 (iOS 9) as a home screen web app. -->
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Vier gewinnt">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#8fd0e8">
+<link rel="apple-touch-icon" href="../assets/fourInARow_icon.png">
+<link rel="icon" type="image/png" href="../assets/fourInARow_icon.png">
+<title>Four in a Row · GameHub</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+body{position:fixed;top:0;left:0;color:#4b2c15;font:bold 24px/1.2 'Chalkboard SE','Trebuchet MS',Arial,sans-serif;
+  background:#a9dcec url('../assets/main_menu_background.png') center bottom no-repeat;background-size:cover;
+  -webkit-user-select:none;-moz-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;margin:0;cursor:pointer;touch-action:manipulation;-webkit-appearance:none;appearance:none}
+button:focus,a:focus{outline:none}
+.keyboard button:focus,.keyboard a:focus{outline:6px solid #10204f;outline-offset:2px;box-shadow:0 0 0 3px #fff}
+svg{display:block;width:100%;height:100%;pointer-events:none}
+.speak-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.screen{position:absolute;top:0;right:0;bottom:0;left:0}
+#app{position:absolute;top:0;right:0;bottom:0;left:0;
+  top:env(safe-area-inset-top,0px);right:env(safe-area-inset-right,0px);bottom:env(safe-area-inset-bottom,0px);left:env(safe-area-inset-left,0px)}
+
+/* Round buttons. Sizes are for the iPad; phones get smaller ones below. */
+.round,#home{position:absolute;z-index:5;width:84px;height:84px;border-radius:50%}
+#home{top:10px;left:10px}
+#home img{position:absolute;top:0;left:0;width:100%;height:100%}
+#home .pressed{opacity:0}#home:active .pressed{opacity:1}
+.round{padding:16px;border:4px solid #5a391b;background:#fff3d6;box-shadow:0 4px 0 #5a391b}
+.round:active,.big:active,.mode:active{-webkit-transform:translateY(3px);transform:translateY(3px)}
+.round[disabled]{opacity:.45}
+.top-right{top:10px;right:10px}.top-right-2{top:10px;right:108px}
+#lang{padding:0;font-size:30px}
+.big{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;
+  min-height:64px;padding:6px 26px;border:4px solid #5a391b;border-radius:34px;background:#2f7d3b;color:#fff;white-space:nowrap;box-shadow:0 4px 0 #5a391b}
+.big svg{-webkit-flex:none;flex:none;width:36px;height:36px;margin-right:12px}
+
+/* Start screen */
+#menu{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-around;justify-content:space-around;padding:14px 10px 20px}
+h1{margin:0;height:84px;line-height:84px;font-size:58px;color:#3b2210;text-shadow:0 0 8px #fff,0 0 8px #fff,0 0 8px #fff}
+.row{display:-webkit-flex;display:flex;-webkit-justify-content:center;justify-content:center;width:100%}
+.mode{width:360px;margin:0 18px;padding:18px;border:5px solid #5a391b;border-radius:34px;background:#fff3d6;box-shadow:0 6px 0 #5a391b}
+.faces{display:block;height:150px;white-space:nowrap}
+.faces svg{display:inline-block;width:150px;height:150px}
+.mode .label{display:block;margin-top:12px;padding:12px 6px;border-radius:22px;background:#2f7d3b;color:#fff;font-size:27px}
+.level{width:210px;height:122px;margin:0 14px;padding:8px;border:5px solid #5a391b;border-radius:28px;background:#fff3d6}
+.level[aria-pressed=true]{background:#ffe27a;border-color:#2f7d3b;box-shadow:0 0 0 5px #2f7d3b}
+.stars{display:block;height:50px;margin-bottom:4px}
+.stars svg{display:inline-block;width:46px;height:46px}
+
+/* Game screen: board in the middle, one player on each side */
+#board-area{position:absolute;top:6px;bottom:12px;left:17%;right:17%}
+.player{position:absolute;bottom:14%;width:150px;height:150px;padding:14px;border:6px solid transparent;border-radius:50%;opacity:.65;
+  -webkit-transform:scale(.85);transform:scale(.85);transition:transform .3s,opacity .3s}
+#p1{left:10px}#p2{right:10px}
+.badge{position:absolute;right:-6px;bottom:-8px;width:64px;height:64px}
+.player.active,.player.happy{opacity:1;-webkit-transform:none;transform:none;background:#fff3d6;border-color:#2f7d3b}
+.player.happy{background:#ffe27a;border-color:#5a391b}
+.player.active .character{animation:sway 1.6s ease-in-out infinite}
+.player.happy .character{animation:hop .7s ease-in-out 6}
+.bubble{display:none;position:absolute;z-index:2;top:-34px;left:20px;padding:12px;border-radius:24px;background:#fff;border:4px solid #5a391b}
+.thinking .bubble{display:block}
+.bubble i{float:left;width:13px;height:13px;margin:0 4px;border-radius:50%;background:#5a391b;animation:hop-dot 1.1s ease-in-out infinite}
+.bubble i:nth-child(2){animation-delay:.18s}.bubble i:nth-child(3){animation-delay:.36s}
+
+/* Board: script sets all sizes in pixels */
+.board{position:absolute;touch-action:none}
+.back,.face,.pieces,.marks,.lane,.columns{position:absolute}
+.back{background:#ffe9bf;border-radius:18px}
+.face{border-radius:18px;box-shadow:0 0 0 8px #5a391b;
+  background-image:radial-gradient(circle closest-side,rgba(176,122,67,0) 84%,#5a391b 86%,#5a391b 92%,#b07a43 94%)}
+.item{position:absolute}
+.beam{position:absolute;background:#fff6a4;border-radius:14px}
+.waiting>svg,.ghost>svg,.arrow>svg{animation:breathe 1.3s ease-in-out infinite}
+.ghost{opacity:.65}
+.related>svg{animation:breathe 1.3s ease-in-out infinite}
+.landed>svg{animation:bounce .28s ease-out}
+.wiggle>svg{animation:wiggle .35s ease-in-out}
+.finished .item.piece{opacity:.45}
+.finished .pieces{z-index:2}
+.finished .item.piece.winner{opacity:1;z-index:2}
+.winner>svg{animation:grow .8s ease-in-out infinite alternate}
+.winner:after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;border:7px solid #fff;border-radius:50%;box-shadow:0 0 0 4px #1f6b2b,inset 0 0 0 4px #1f6b2b}
+.columns{z-index:3;touch-action:none}
+.columns button{position:absolute;top:0;height:100%;padding:0;border:0;border-radius:16px;background:transparent;touch-action:none}
+#result{position:absolute;z-index:6;top:4px;left:0;right:0;text-align:center;pointer-events:none}
+#result>div{display:-webkit-inline-flex;display:inline-flex;-webkit-align-items:center;align-items:center;padding:6px 8px 10px 26px;border:5px solid #5a391b;border-radius:44px;background:#fff3d6;font-size:30px;pointer-events:auto}
+#message{margin-right:20px;white-space:nowrap}
+
+/* Tutorial */
+#caption{position:absolute;top:10px;left:110px;right:110px;margin:0;line-height:64px;font-size:40px;text-align:center;color:#3b2210;text-shadow:0 0 8px #fff,0 0 8px #fff,0 0 8px #fff}
+#demo-area{position:absolute;top:84px;bottom:112px;left:10px;right:10px}
+#skip{position:absolute;bottom:20px;left:50%;width:320px;padding:6px 10px;margin-left:-160px;min-height:76px;background:#a64d25;font-size:32px}
+.pointer{z-index:4}
+.pointer>svg{animation:tap 1.8s ease-in-out both}
+#confetti{position:absolute;top:0;right:0;bottom:0;left:0;overflow:hidden;pointer-events:none;z-index:7}
+#confetti div{position:absolute;top:-60px;width:44px;height:44px;animation:fall 3s linear both}
+
+/* Phones and small windows */
+@media (max-width:900px),(max-height:600px){
+  body{font-size:16px}
+  .round,#home{width:56px;height:56px}.round{padding:10px;border-width:3px}
+  #home,.top-right,.top-right-2{top:6px}#home{left:6px}.top-right{right:6px}.top-right-2{right:70px}
+  #lang{font-size:20px}
+  #menu{padding:4px 6px 10px}
+  h1{height:56px;line-height:56px;font-size:30px}
+  .mode{width:44%;max-width:250px;margin:0 8px;padding:8px;border-radius:24px}
+  .faces{height:72px}.faces svg{width:46%;max-width:72px;height:72px}
+  .mode .label{font-size:17px;margin-top:4px;padding:8px 2px}
+  .level{width:30%;max-width:150px;height:78px;margin:0 5px;padding:4px;border-radius:20px;border-width:4px}
+  .stars{height:30px}.stars svg{width:27px;height:27px}
+  .player{width:84px;height:84px;padding:8px;border-width:4px;bottom:6%}
+  #p1{left:4px}#p2{right:4px}.badge{width:38px;height:38px}
+  .bubble{padding:7px;top:-22px;left:4px;border-width:3px}.bubble i{width:9px;height:9px;margin:0 2px}
+  .big{min-height:52px;padding:4px 16px;border-width:3px}.big svg{width:26px;height:26px;margin-right:8px}
+  #result>div{font-size:18px;padding:4px 5px 8px 14px;border-width:4px}#message{margin-right:10px}
+  #caption{top:6px;left:62px;right:62px;font-size:22px;line-height:52px}
+  #demo-area{top:62px;bottom:72px}
+  #skip{bottom:10px;width:200px;margin-left:-100px;min-height:54px;font-size:20px}
+}
+@media (orientation:portrait){
+  #board-area{left:6px;right:6px;top:240px;bottom:20px}
+  .player{top:96px;bottom:auto;width:120px;height:120px}
+  #p1{left:18%}#p2{right:18%}
+  .mode{width:44%}
+  #back{top:6px!important;left:70px!important}
+}
+@media (orientation:portrait) and (max-width:600px){
+  h1{margin-top:58px}
+  #board-area{top:166px}
+  .player{top:70px;width:84px;height:84px}
+  .stars svg{width:24px;height:24px}
+  .level{padding:4px 0}
+}
+@media (orientation:landscape) and (max-height:600px){
+  #board-area{left:104px;right:104px}
+  #hint.top-right-2{top:74px;right:6px}
+}
+@media (orientation:landscape){#hint.top-right-2{top:110px;right:10px}}
+@media (orientation:landscape) and (max-height:600px){#hint.top-right-2{top:74px;right:6px}#back{top:74px!important;left:6px!important}}
+
+@keyframes sway{50%{transform:translateY(-5%) rotate(3deg)}}
+@keyframes hop{50%{transform:translateY(-14%)}}
+@keyframes hop-dot{50%{transform:translateY(-7px)}}
+@keyframes breathe{50%{transform:scale(.86)}}
+@keyframes bounce{45%{transform:translateY(-15%)}}
+@keyframes wiggle{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+@keyframes grow{to{transform:scale(1.06)}}
+@keyframes tap{0%{transform:translate(60%,110%)}50%{transform:translateY(35%)}65%{transform:translateY(35%) scale(.8)}80%,100%{transform:translateY(35%)}}
+@keyframes fall{to{transform:translate3d(0,1200px,0) rotate(220deg)}}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <a id="home" href="../index.html" data-label="home"><img src="../assets/retBut.png" alt=""><img class="pressed" src="../assets/retBut_clicked.png" alt=""></a>
+
+  <div id="menu" class="screen" role="main">
+    <button id="help" class="round top-right-2" type="button" data-icon="help" data-label="help"></button>
+    <button id="lang" class="round top-right" type="button" data-label="language"></button>
+    <h1 data-text="title"></h1>
+    <div class="row">
+      <button id="solo" class="mode" type="button"><span class="faces"></span><span class="label" data-text="solo"></span></button>
+      <button id="duo" class="mode" type="button"><span class="faces"></span><span class="label" data-text="duo"></span></button>
+    </div>
+    <div class="row" role="group" data-label="difficulty">
+      <button class="level" type="button" data-level="easy"><span class="stars"></span><span data-text="easy"></span></button>
+      <button class="level" type="button" data-level="medium"><span class="stars"></span><span data-text="medium"></span></button>
+      <button class="level" type="button" data-level="hard"><span class="stars"></span><span data-text="hard"></span></button>
+    </div>
+  </div>
+
+  <div id="play" class="screen" role="main" hidden>
+    <button id="back" class="round" style="top:110px;left:10px" type="button" data-icon="back" data-label="back"></button>
+    <button id="restart" class="round top-right" type="button" data-icon="restart" data-label="restart"></button>
+    <button id="hint" class="round top-right-2" style="background:#ffd94d" type="button" data-icon="hint" data-label="hint"></button>
+    <div id="p1" class="player"></div>
+    <div id="p2" class="player"></div>
+    <div id="board-area"><div id="board" class="board" role="group" data-label="board"></div></div>
+    <div id="result" hidden><div><span id="message"></span><button id="again" class="big" type="button" data-icon="restart"><span data-text="again"></span></button></div></div>
+  </div>
+
+  <div id="tutorial" class="screen" role="main" hidden>
+    <p id="caption"></p>
+    <div id="demo-area"><div id="demo" class="board" aria-hidden="true"></div></div>
+    <button id="skip" class="big" type="button" data-icon="skip"><span data-text="skip"></span></button>
+  </div>
+  <div id="confetti" aria-hidden="true"></div>
+  <div id="live" class="speak-only" role="status" aria-live="polite"></div>
+</div>
+
+<!-- Part 1: configuration, text, rules, computer and rounds. No DOM access. -->
+<script id="four-core">
+var FourInARow = (function () {
+  'use strict';
+
+  /* ===== Configuration ===== */
+  var WIN_LENGTH = 4;
+  // Automatic hints appear only while a child is thinking; 0 = never.
+  var LEVELS = {
+    easy:   {stars: 1, cols: 5, rows: 4, autoHintMs: 6000, autoWinHintMs: 2000,
+             ai: {planned: false, winChance: 0.25, blockChance: 0,   mistakeChance: 0,    depth: 0}},
+    medium: {stars: 2, cols: 6, rows: 5, autoHintMs: 0, autoWinHintMs: 0,
+             ai: {planned: true,  winChance: 0.7,  blockChance: 0.45, mistakeChance: 0.6, depth: 1}},
+    hard:   {stars: 3, cols: 7, rows: 6, autoHintMs: 0, autoWinHintMs: 0,
+             ai: {planned: true,  winChance: 0.85, blockChance: 0.75, mistakeChance: 0.45, depth: 4}}
+  };
+  var TIMING = {dropMs: 650, thinkMinMs: 900, thinkMaxMs: 1500, confettiMs: 4500};
+
+  /* ===== Text ===== */
+  var STRINGS = {
+    en: {
+      title: 'Four in a Row', solo: 'Play alone', duo: 'Play together',
+      easy: 'Easy', medium: 'Medium', hard: 'Hard', difficulty: 'Difficulty',
+      home: 'Return to Game Menu', back: 'Back', restart: 'Start again', again: 'Play again',
+      hint: 'Show a hint', help: 'How to play', skip: 'Skip', language: 'Auf Deutsch umschalten',
+      sun: 'Sun', star: 'Star', empty: 'empty', full: 'full', column: 'Column {n}', board: 'Game board',
+      yourTurn: 'Your turn!', turn: '{name}, your turn!', thinking: 'The robot is thinking …',
+      win: 'Well done!', winDuo: 'Hooray, {name}!', lose: 'Great try!', draw: 'Great, both of you!',
+      hintAt: 'Try column {n}.', columnFull: 'This column is full.',
+      tutTap: 'Tap a column!', tutFour: 'Get four in a row!', tutDone: 'Hooray!'
+    },
+    de: {
+      title: 'Vier gewinnt', solo: 'Alleine spielen', duo: 'Zu zweit spielen',
+      easy: 'Einfach', medium: 'Mittel', hard: 'Schwer', difficulty: 'Schwierigkeit',
+      home: 'Zurück zum Spielemenü', back: 'Zurück', restart: 'Neu starten', again: 'Noch einmal',
+      hint: 'Tipp zeigen', help: 'So geht das Spiel', skip: 'Überspringen', language: 'Switch to English',
+      sun: 'Sonne', star: 'Stern', empty: 'leer', full: 'voll', column: 'Spalte {n}', board: 'Spielfeld',
+      yourTurn: 'Du bist dran!', turn: '{name}, du bist dran!', thinking: 'Der Roboter überlegt …',
+      win: 'Super gemacht!', winDuo: 'Hurra, {name}!', lose: 'Gut versucht!', draw: 'Toll, ihr beide!',
+      hintAt: 'Probier Spalte {n}.', columnFull: 'Diese Spalte ist voll.',
+      tutTap: 'Tipp auf eine Spalte!', tutFour: 'Vier in einer Reihe!', tutDone: 'Hurra!'
+    }
+  };
+  function translate(lang, key, values) {
+    return STRINGS[lang][key].replace(/\{(\w+)\}/g, function (_, name) { return values[name]; });
+  }
+
+  /* ===== Rules. Row 0 is the top; 0 = empty, 1 and 2 = players ===== */
+  function other(player) { return 3 - player; }
+
+  function createBoard(cols, rows) {
+    var cells = [];
+    for (var i = 0; i < cols * rows; i++) cells.push(0);
+    return {cols: cols, rows: rows, cells: cells};
+  }
+
+  function landingRow(board, col) {
+    if (typeof col !== 'number' || col % 1 !== 0 || col < 0 || col >= board.cols) return -1;
+    for (var row = board.rows - 1; row >= 0; row--) if (!board.cells[row * board.cols + col]) return row;
+    return -1;
+  }
+
+  // Middle columns first: this is also the best search order.
+  function validColumns(board) {
+    var middle = (board.cols - 1) / 2, list = [];
+    for (var col = 0; col < board.cols; col++) if (!board.cells[col]) list.push(col);
+    return list.sort(function (a, b) { return Math.abs(a - middle) - Math.abs(b - middle) || a - b; });
+  }
+
+  function isFull(board) {
+    for (var col = 0; col < board.cols; col++) if (!board.cells[col]) return false;
+    return true;
+  }
+
+  // Changes the board and returns the cell index, or -1 for an invalid move.
+  function drop(board, col, player) {
+    var row = landingRow(board, col);
+    if (row < 0) return -1;
+    board.cells[row * board.cols + col] = player;
+    return row * board.cols + col;
+  }
+
+  // All possible winning lines for a board size, as cell indexes.
+  var lineCache = {};
+  function allLines(board) {
+    var key = board.cols + 'x' + board.rows;
+    if (lineCache[key]) return lineCache[key];
+    var lines = [], steps = [[0, 1], [1, 0], [1, 1], [1, -1]];
+    for (var row = 0; row < board.rows; row++) for (var col = 0; col < board.cols; col++) {
+      for (var s = 0; s < steps.length; s++) {
+        var endRow = row + steps[s][0] * (WIN_LENGTH - 1), endCol = col + steps[s][1] * (WIN_LENGTH - 1);
+        if (endRow >= board.rows || endCol < 0 || endCol >= board.cols) continue;
+        var line = [];
+        for (var i = 0; i < WIN_LENGTH; i++) line.push((row + steps[s][0] * i) * board.cols + col + steps[s][1] * i);
+        lines.push(line);
+      }
+    }
+    return (lineCache[key] = lines);
+  }
+
+  function countIn(board, line, player) {
+    var count = 0;
+    for (var i = 0; i < line.length; i++) if (board.cells[line[i]] === player) count++;
+    return count;
+  }
+
+  // {player, cells} or null. Crossing winning lines are all included.
+  function findWin(board) {
+    var lines = allLines(board), player = 0, cells = [];
+    for (var n = 0; n < lines.length; n++) {
+      var first = board.cells[lines[n][0]];
+      if (!first || countIn(board, lines[n], first) < WIN_LENGTH) continue;
+      player = first;
+      lines[n].forEach(function (i) { if (cells.indexOf(i) < 0) cells.push(i); });
+    }
+    return player ? {player: player, cells: cells} : null;
+  }
+
+  function winningColumn(board, player) {
+    var valid = validColumns(board);
+    for (var i = 0; i < valid.length; i++) {
+      var index = drop(board, valid[i], player), win = findWin(board);
+      board.cells[index] = 0;
+      if (win) return valid[i];
+    }
+    return -1;
+  }
+
+  /* ===== Computer opponent and hints ===== */
+  var LINE_VALUE = [0, 1, 6, 30, 0], WIN_VALUE = 100000;
+
+  function evaluate(board, player) {
+    var lines = allLines(board), score = 0;
+    for (var n = 0; n < lines.length; n++) {
+      var mine = countIn(board, lines[n], player), theirs = countIn(board, lines[n], other(player));
+      if (!theirs) score += LINE_VALUE[mine]; else if (!mine) score -= LINE_VALUE[theirs];
+    }
+    return score;
+  }
+
+  // Shallow minimax (negamax form) with alpha-beta pruning.
+  function search(board, player, depth, alpha, beta) {
+    if (findWin(board)) return -(WIN_VALUE + depth);   // the previous move won
+    if (isFull(board)) return 0;
+    if (depth === 0) return evaluate(board, player);
+    var valid = validColumns(board), best = -Infinity;
+    for (var i = 0; i < valid.length && alpha < beta; i++) {
+      var index = drop(board, valid[i], player);
+      best = Math.max(best, -search(board, other(player), depth - 1, -beta, -alpha));
+      board.cells[index] = 0;
+      alpha = Math.max(alpha, best);
+    }
+    return best;
+  }
+
+  function rankMoves(board, player, depth) {
+    return validColumns(board).map(function (col) {
+      var index = drop(board, col, player);
+      var score = -search(board, other(player), Math.max(0, depth - 1), -Infinity, Infinity);
+      board.cells[index] = 0;
+      return {col: col, score: score};
+    }).sort(function (a, b) { return b.score - a.score; });
+  }
+
+  function chooseMove(board, player, ai, random) {
+    function pick(list) { return list[Math.floor(random() * list.length)]; }
+    var win = winningColumn(board, player);
+    if (win >= 0 && random() < ai.winChance) return win;
+    var threat = winningColumn(board, other(player));
+    if (threat >= 0 && random() < ai.blockChance) return threat;
+    if (!ai.planned) return pick(validColumns(board));
+    // Here the friendly computer overlooks the winning move or the threat on purpose.
+    var ranked = rankMoves(board, player, ai.depth), seen = ranked.filter(function (move) {
+      return move.col !== win && move.col !== threat;
+    });
+    if (seen.length) ranked = seen;
+    if (random() < ai.mistakeChance) return pick(ranked).col;
+    return pick(ranked.filter(function (move) { return move.score === ranked[0].score; })).col;
+  }
+
+  // A suggestion only; it never plays. line = pieces that belong to the idea.
+  function suggestMove(board, player) {
+    if (isFull(board) || findWin(board)) return null;
+    var kind = 'win', owner = player, col = winningColumn(board, player);
+    if (col < 0) { kind = 'block'; owner = other(player); col = winningColumn(board, owner); }
+    if (col < 0) { kind = 'build'; owner = player; col = rankMoves(board, player, 3)[0].col; }
+    var row = landingRow(board, col), index = row * board.cols + col, line = [], most = 0;
+    allLines(board).forEach(function (cells) {
+      var count = countIn(board, cells, owner);
+      if (cells.indexOf(index) >= 0 && count > most && !countIn(board, cells, other(owner))) { most = count; line = cells; }
+    });
+    return {kind: kind, row: row, col: col, line: line.filter(function (i) { return board.cells[i] === owner; })};
+  }
+
+  /* ===== One round: turns, input lock, computer moves, cancellation =====
+     phase: idle | human | thinking | dropping | over | closed */
+  function Session(options) {
+    this.level = options.level;
+    this.solo = options.solo;
+    this.current = options.first || 1;
+    this.notify = options.notify || function () {};
+    this.random = options.random || Math.random;
+    this.timers = options.timers || {
+      set: function (fn, ms) { return setTimeout(fn, ms); }, clear: function (id) { clearTimeout(id); }
+    };
+    this.board = createBoard(this.level.cols, this.level.rows);
+    this.phase = 'idle';
+    this.timer = null;
+  }
+  Session.prototype = {
+    constructor: Session,
+    later: function (method, ms) {
+      var self = this;
+      this.pause();
+      this.timer = this.timers.set(function () { self.timer = null; self[method](); }, ms);
+    },
+    start: function () { this.beginTurn(); },
+    beginTurn: function () {
+      if (this.solo && this.current === 2) {
+        this.phase = 'thinking';
+        this.notify('thinking', {player: 2});
+        this.later('computerMove', TIMING.thinkMinMs + this.random() * (TIMING.thinkMaxMs - TIMING.thinkMinMs));
+      } else {
+        this.phase = 'human';
+        this.notify('turn', {player: this.current});
+      }
+    },
+    computerMove: function () { this.commit(chooseMove(this.board, 2, this.level.ai, this.random)); },
+    // A tap by a child. True only when a piece was dropped.
+    play: function (col) { return this.phase === 'human' && this.commit(col); },
+    commit: function (col) {
+      var index = drop(this.board, col, this.current);
+      if (index < 0) { this.notify('rejected', {col: col}); return false; }
+      this.phase = 'dropping';
+      this.notify('drop', {row: Math.floor(index / this.board.cols), col: col, player: this.current});
+      this.later('afterDrop', TIMING.dropMs);
+      return true;
+    },
+    afterDrop: function () {
+      var win = findWin(this.board);
+      if (win || isFull(this.board)) {
+        this.phase = 'over';
+        this.notify('over', win || {player: 0, cells: []});
+        return;
+      }
+      this.current = other(this.current);
+      this.beginTurn();
+    },
+    hint: function () { return this.phase === 'human' ? suggestMove(this.board, this.current) : null; },
+    pause: function () { this.timers.clear(this.timer); this.timer = null; },
+    // Continues after the browser suspended the page.
+    resume: function () {
+      if (this.phase === 'dropping') this.afterDrop(); else if (this.phase === 'thinking') this.beginTurn();
+    },
+    close: function () { this.pause(); this.phase = 'closed'; this.notify = function () {}; }
+  };
+
+  return {
+    LEVELS: LEVELS, TIMING: TIMING, STRINGS: STRINGS, translate: translate, other: other,
+    createBoard: createBoard, landingRow: landingRow, validColumns: validColumns, isFull: isFull, drop: drop,
+    allLines: allLines, findWin: findWin, winningColumn: winningColumn,
+    chooseMove: chooseMove, suggestMove: suggestMove, Session: Session
+  };
+}());
+</script>
+
+<!-- Part 2: drawing, screens and input. -->
+<script>
+(function (Core) {
+  'use strict';
+  var LEVELS = Core.LEVELS, TIMING = Core.TIMING;
+
+  function $(id) { return document.getElementById(id); }
+  function each(selector, fn) { Array.prototype.forEach.call(document.querySelectorAll(selector), fn); }
+  function repeat(count, fn) { var out = ''; for (var i = 0; i < count; i++) out += fn(i); return out; }
+  function reducedMotion() { return !!window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; }
+
+  /* ===== Original SVG art ===== */
+  function svg(size, body, name) {
+    return '<svg class="' + (name || '') + '" viewBox="0 0 ' + size + ' ' + size + '" aria-hidden="true" focusable="false">' + body + '</svg>';
+  }
+  var SUN = svg(100, '<circle cx="50" cy="50" r="46" fill="#ffc526" stroke="#8a4b00" stroke-width="5"/><g stroke="#8a4b00" stroke-width="8" stroke-linecap="round">' +
+    repeat(8, function (i) { return '<path d="M50 17v11" transform="rotate(' + i * 45 + ' 50 50)"/>'; }) + '</g><circle cx="50" cy="50" r="15" fill="#8a4b00"/>');
+  var STAR = svg(100, '<circle cx="50" cy="50" r="46" fill="#3459c9" stroke="#14275f" stroke-width="5"/>' +
+    '<polygon points="50,20 59,39 80,42 65,57 69,78 50,68 31,78 35,57 20,42 41,39" fill="#fff" stroke="#fff" stroke-width="5" stroke-linejoin="round"/>');
+  function piece(player) { return player === 1 ? SUN : STAR; }
+
+  function eyes(x1, x2, y) {
+    return [x1, x2].map(function (x) {
+      return '<circle cx="' + x + '" cy="' + y + '" r="5.5" fill="#2b1a10"/><circle cx="' + (x + 1.8) + '" cy="' + (y - 2) + '" r="1.8" fill="#fff"/>';
+    }).join('');
+  }
+  function cheeks(x1, x2, y) { return '<g fill="#ffab99"><circle cx="' + x1 + '" cy="' + y + '" r="5"/><circle cx="' + x2 + '" cy="' + y + '" r="5"/></g>'; }
+  function smile(y) { return '<path d="M42 ' + y + 'q8 9 16 0" fill="none" stroke="#2b1a10" stroke-width="3.5" stroke-linecap="round"/>'; }
+  var ART = {
+    hedgehog: '<path d="M50 6l8 9 11-5 3 12 13 0-2 12 11 6-7 11 7 11-11 6 2 13-13 0-5 9H33l-5-9-13 0 2-13-11-6 7-11-7-11 11-6-2-12 13 0 3-12 11 5z" fill="#7a4d2a" stroke="#4b2c15" stroke-width="3" stroke-linejoin="round"/>' +
+      '<circle cx="27" cy="38" r="8" fill="#c98f5e"/><circle cx="73" cy="38" r="8" fill="#c98f5e"/><ellipse cx="50" cy="59" rx="28" ry="26" fill="#f5d3a5"/>' +
+      eyes(40, 60, 53) + '<ellipse cx="50" cy="63" rx="5.5" ry="4.5" fill="#2b1a10"/>' + cheeks(32, 68, 66) + smile(71),
+    cat: '<path d="M18 48L20 12 42 27zM82 48L80 12 58 27z" fill="#8c7bd1" stroke="#463a80" stroke-width="3" stroke-linejoin="round"/><path d="M25 33l1-12 9 7zM75 33l-1-12-9 7z" fill="#ffc2cf"/>' +
+      '<ellipse cx="50" cy="56" rx="37" ry="33" fill="#a797e6" stroke="#463a80" stroke-width="3"/><ellipse cx="50" cy="68" rx="18" ry="14" fill="#efeaff"/>' +
+      eyes(36, 64, 51) + '<path d="M45 61h10l-5 6z" fill="#e0607c"/>' + cheeks(25, 75, 63) + smile(71) +
+      '<g stroke="#463a80" stroke-width="2.5" stroke-linecap="round"><path d="M27 70l-15-2M28 75l-14 4M73 70l15-2M72 75l14 4"/></g>',
+    robot: '<path d="M50 22V11" stroke="#2c5a63" stroke-width="4"/><circle cx="50" cy="9" r="6" fill="#ff8b5e" stroke="#2c5a63" stroke-width="3"/>' +
+      '<rect x="6" y="43" width="12" height="24" rx="6" fill="#ff8b5e" stroke="#2c5a63" stroke-width="3"/><rect x="82" y="43" width="12" height="24" rx="6" fill="#ff8b5e" stroke="#2c5a63" stroke-width="3"/>' +
+      '<rect x="15" y="22" width="70" height="66" rx="20" fill="#7fd1cf" stroke="#2c5a63" stroke-width="3"/><rect x="24" y="33" width="52" height="44" rx="14" fill="#eafffb"/>' +
+      eyes(39, 61, 50) + cheeks(32, 68, 60) + smile(62)
+  };
+  function character(name) { return svg(100, ART[name], 'character'); }
+  function lineIcon(d) { return svg(48, '<path d="' + d + '" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>'); }
+  var ICONS = {
+    back: lineIcon('M28 10L14 24l14 14M15 24h22'),
+    restart: lineIcon('M38 24a14 14 0 1 1-4-10M35 5v10H25'),
+    hint: lineIcon('M18 35c0-6-7-8-7-17a13 13 0 0 1 26 0c0 9-7 11-7 17zM19 43h10'),
+    help: lineIcon('M16 17a8 8 0 1 1 12 7c-3 2-4 3-4 7M24 40v.1'),
+    skip: svg(48, '<path d="M8 11l15 13L8 37zM24 11l15 13-15 13z" fill="currentColor"/><path d="M42 11v26" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>')
+  };
+  var LEVEL_STAR = svg(100, '<polygon points="50,8 63,36 94,40 71,61 77,92 50,77 23,92 29,61 6,40 37,36" fill="#ffd23c" stroke="#8a4b00" stroke-width="6" stroke-linejoin="round"/>');
+  var HAND = svg(100, '<path d="M38 92C28 80 18 68 14 58c-3-8 6-12 12-5l8 9V18c0-11 15-11 15 0v24c14-3 34 1 36 13 1 14-3 25-9 37z" fill="#ffe0bd" stroke="#5a391b" stroke-width="5" stroke-linejoin="round"/>');
+  var ARROW = svg(48, '<path d="M17 6h14v17h11L24 43 6 23h11z" fill="#fff" stroke="#1f6b2b" stroke-width="4" stroke-linejoin="round"/>');
+
+  /* ===== Board drawing. The rules never depend on it. ===== */
+  var FRAME = 9;
+  function BoardView(root, cols, rows) {
+    this.root = root; this.cols = cols; this.rows = rows;
+    root.className = 'board';
+    root.innerHTML = '<div class="back"></div><div class="lane"></div><div class="pieces"></div><div class="face"></div><div class="marks"></div><div class="columns"></div>';
+    this.layer = {};
+    ['back', 'lane', 'pieces', 'face', 'marks', 'columns'].forEach(function (name) {
+      this.layer[name] = root.querySelector('.' + name);
+    }, this);
+    this.pieces = {};
+    this.selected = -1;
+  }
+  BoardView.prototype = {
+    constructor: BoardView,
+    // Fits the board and one free row above it into its parent.
+    fit: function () {
+      var area = this.root.parentNode, width = area.clientWidth, height = area.clientHeight;
+      if (!width || !height) return;
+      var maxCol = Math.floor((width - 2 * FRAME) / this.cols);
+      this.cell = Math.max(20, Math.min(maxCol, Math.floor((height - 2 * FRAME) / (this.rows + 1)), 140));
+      this.col = Math.min(maxCol, Math.max(this.cell, 56));       // keep touch columns wide
+      var w = this.col * this.cols, h = this.cell * this.rows;
+      this.root.style.width = w + 2 * FRAME + 'px';
+      this.root.style.height = h + this.cell + 2 * FRAME + 'px';
+      this.root.style.left = Math.floor((width - w - 2 * FRAME) / 2) + 'px';
+      this.root.style.top = Math.floor((height - h - this.cell - 2 * FRAME) / 2) + 'px';
+      for (var name in this.layer) {
+        var style = this.layer[name].style, tall = name === 'columns';
+        style.left = FRAME + 'px'; style.width = w + 'px';
+        style.top = (tall ? 0 : this.cell + FRAME) + 'px'; style.height = h + (tall ? this.cell + FRAME : 0) + 'px';
+      }
+      this.layer.face.style.backgroundSize = this.col + 'px ' + this.cell + 'px';
+      Array.prototype.forEach.call(this.root.querySelectorAll('.item'), this.place, this);
+      Array.prototype.forEach.call(this.layer.columns.children, function (button, i) {
+        button.style.left = i * this.col + 'px'; button.style.width = this.col + 'px';
+      }, this);
+      if (this.beam) this.placeBeam();
+    },
+    place: function (node) {
+      var gap = Math.round(this.cell * 0.05), size = this.cell - 2 * gap;
+      node.style.left = node.col * this.col + (this.col - size) / 2 + 'px';
+      node.style.top = node.row * this.cell + gap + 'px';
+      node.style.width = node.style.height = size + 'px';
+    },
+    item: function (layer, name, row, col, html) {
+      var node = document.createElement('div');
+      node.className = 'item ' + name;
+      node.row = row; node.col = col; node.innerHTML = html;
+      this.place(node);
+      this.layer[layer].appendChild(node);
+      return node;
+    },
+    add: function (row, col, player, still) {
+      var node = this.item('pieces', 'piece', row, col, piece(player));
+      this.pieces[row * this.cols + col] = node;
+      if (still || reducedMotion()) return;
+      var ms = 220 + row * 45;
+      node.style.webkitTransform = node.style.transform = 'translate3d(0,' + -(row + 1) * this.cell + 'px,0)';
+      node.offsetWidth;                                           // start the transition from here
+      node.style.transition = 'transform ' + ms + 'ms cubic-bezier(.5,0,.9,.6)';
+      node.style.webkitTransform = node.style.transform = 'translate3d(0,0,0)';
+      setTimeout(function () { node.className += ' landed'; }, ms);
+    },
+    select: function (col, player) {
+      if (col === this.selected) return;
+      this.selected = col;
+      this.layer.lane.innerHTML = '';
+      this.beam = null;
+      if (col < 0) return;
+      this.beam = document.createElement('div');
+      this.beam.className = 'beam';
+      this.layer.lane.appendChild(this.beam);
+      this.placeBeam();
+      this.item('lane', 'waiting', -1, col, piece(player));
+    },
+    placeBeam: function () {
+      this.beam.style.left = this.selected * this.col + 'px';
+      this.beam.style.width = this.col + 'px';
+      this.beam.style.height = this.rows * this.cell + 'px';
+    },
+    showHint: function (hint, player) {
+      this.clearHint();
+      this.item('marks', 'ghost', hint.row, hint.col, piece(player));
+      this.item('marks', 'arrow', -1, hint.col, ARROW);
+      hint.line.forEach(function (i) { this.pieces[i].classList.add('related'); }, this);
+    },
+    clearHint: function () {
+      this.layer.marks.innerHTML = '';
+      for (var i in this.pieces) this.pieces[i].classList.remove('related');
+    },
+    highlight: function (cells) {
+      if (cells.length) this.root.classList.add('finished');       // a draw keeps all pieces bright
+      cells.forEach(function (i) { this.pieces[i].classList.add('winner'); }, this);
+    },
+    wiggle: function (col) {
+      for (var row = 0; row < this.rows; row++) {
+        var node = this.pieces[row * this.cols + col];
+        if (!node) continue;
+        node.classList.remove('landed', 'wiggle');
+        node.offsetWidth;
+        node.classList.add('wiggle');
+      }
+    },
+    columnAt: function (clientX) {
+      var col = Math.floor((clientX - this.layer.columns.getBoundingClientRect().left) / this.col);
+      return col >= 0 && col < this.cols ? col : -1;
+    }
+  };
+
+  /* ===== Tutorial: horizontal, vertical and both diagonals ===== */
+  // Pictures from top to bottom: X = sun, O = star, ? = the demonstrated tap.
+  var SCENES = [
+    ['.....', '.....', 'OO...', 'XXX?.'],
+    ['..?..', '..X..', '..XO.', '.OXO.'],
+    ['...?.', '..XO.', '.XOO.', 'XOXO.'],
+    ['.?...', '.OX..', '.OOX.', '.OXOX']
+  ];
+  var tutorial = {
+    timers: [], view: null, next: null,
+    wait: function (fn, ms) { this.timers.push(setTimeout(fn, ms)); },
+    stop: function () { this.timers.forEach(clearTimeout); this.timers = []; },
+    show: function (number) {
+      var self = this, scene = SCENES[number], rows = scene.length, cols = scene[0].length;
+      var view = this.view = new BoardView($('demo'), cols, rows), tap, suns = [];
+      this.stop();
+      view.fit();
+      scene.join('').split('').forEach(function (mark, i) {
+        var row = Math.floor(i / cols), col = i % cols;
+        if (mark === '?') tap = {row: row, col: col};
+        if (mark === '?' || mark === 'X') suns.push(i);
+        if (mark === 'X' || mark === 'O') view.add(row, col, mark === 'X' ? 1 : 2, true);
+      });
+      view.select(tap.col, 1);
+      view.item('marks', 'pointer', -1, tap.col, HAND);
+      $('caption').textContent = t('tutTap');
+      this.wait(function () {
+        view.clearHint(); view.select(-1);
+        view.add(tap.row, tap.col, 1);
+        $('caption').textContent = t('tutFour');
+      }, 1900);
+      this.wait(function () {
+        view.highlight(Core.allLines({cols: cols, rows: rows}).filter(function (line) {
+          return line.every(function (i) { return suns.indexOf(i) >= 0; });
+        })[0]);
+        $('caption').textContent = t('tutDone');
+      }, 2700);
+      this.wait(function () { self.show((number + 1) % SCENES.length); }, 5200);
+    }
+  };
+
+  /* ===== Screens ===== */
+  // Same guarded storage as the other GameHub games: only language and "tutorial seen".
+  var STORE = 'gamehub-four-v1';
+  var saved = (function () { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } }());
+  function save(key, value) { saved[key] = value; try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch (e) {} }
+
+  var lang = Core.STRINGS[saved.lang] ? saved.lang : /^de/i.test(navigator.language || '') ? 'de' : 'en';
+  var levelName = 'easy', solo = true, first = 1;
+  var session = null, view = null, hintTimer = null, confettiTimer = null;
+
+  function t(key, values) { return Core.translate(lang, key, values); }
+  function say(text) { $('live').textContent = text; }
+  function pieceName(player) { return t(player === 1 ? 'sun' : 'star'); }
+
+  function showScreen(name) {
+    ['menu', 'play', 'tutorial'].forEach(function (id) { $(id).hidden = id !== name; });
+  }
+  function applyLanguage() {
+    document.documentElement.lang = lang;
+    document.title = t('title') + ' · GameHub';
+    each('[data-text]', function (node) { node.textContent = t(node.getAttribute('data-text')); });
+    each('[data-label]', function (node) { node.setAttribute('aria-label', t(node.getAttribute('data-label'))); });
+    $('lang').textContent = lang === 'de' ? 'EN' : 'DE';
+  }
+  function chooseLevel(name) {
+    levelName = name;
+    each('.level', function (button) { button.setAttribute('aria-pressed', String(button.getAttribute('data-level') === name)); });
+  }
+  function openMenu() { closeRound(); tutorial.stop(); showScreen('menu'); $('solo').focus(); }
+  function openTutorial(next) {
+    save('seen', true);
+    tutorial.next = next;
+    showScreen('tutorial');
+    tutorial.show(0);
+    $('skip').focus();
+  }
+  function chooseMode(alone) {
+    solo = alone; first = 1;
+    if (saved.seen) startRound(); else openTutorial(startRound);
+  }
+
+  /* ===== A round ===== */
+  function closeRound() {
+    clearTimeout(hintTimer); clearTimeout(confettiTimer);
+    if (session) session.close();
+    session = null;
+    $('confetti').innerHTML = '';
+  }
+  function startRound() {
+    closeRound(); tutorial.stop(); showScreen('play');
+    var level = LEVELS[levelName];
+    $('result').hidden = true;
+    view = new BoardView($('board'), level.cols, level.rows);
+    view.layer.columns.innerHTML = repeat(level.cols, function (i) {
+      return '<button type="button" data-col="' + i + '" tabindex="' + (i ? -1 : 0) + '"></button>';
+    });
+    wireColumns(view.layer.columns);
+    view.fit();
+    [['p1', 'hedgehog'], ['p2', solo ? 'robot' : 'cat']].forEach(function (entry, i) {
+      $(entry[0]).innerHTML = '<span class="bubble"><i></i><i></i><i></i></span>' + character(entry[1]) + '<span class="badge">' + piece(i + 1) + '</span>';
+    });
+    session = new Core.Session({level: level, solo: solo, first: first, notify: function (name, detail) { events[name](detail); }});
+    session.start();
+    labelColumns();
+    view.layer.columns.children[0].focus();
+  }
+  function mark(p1, p2) { $('p1').className = 'player ' + p1; $('p2').className = 'player ' + p2; }
+
+  var events = {
+    turn: function (e) {
+      mark(e.player === 1 ? 'active' : '', e.player === 2 ? 'active' : '');
+      $('hint').disabled = false;
+      say(solo ? t('yourTurn') : t('turn', {name: pieceName(e.player)}));
+      var level = LEVELS[levelName];
+      if (level.autoHintMs) {
+        var canWin = Core.winningColumn(session.board, e.player) >= 0;
+        hintTimer = setTimeout(showHint, canWin ? level.autoWinHintMs : level.autoHintMs);
+      }
+    },
+    thinking: function () { mark('', 'active thinking'); say(t('thinking')); },
+    drop: function (e) {
+      clearTimeout(hintTimer);
+      view.clearHint(); view.select(-1);
+      $('hint').disabled = true;
+      view.add(e.row, e.col, e.player);
+      labelColumns();
+    },
+    rejected: function (e) { view.wiggle(e.col); say(t('columnFull')); },
+    over: function (e) {
+      var robotWon = solo && e.player === 2;
+      var text = !e.player ? t('draw') : robotWon ? t('lose') : solo ? t('win') : t('winDuo', {name: pieceName(e.player)});
+      view.highlight(e.cells);
+      // The child is cheered as well when the robot wins.
+      mark(e.player !== 2 || robotWon ? 'happy' : '', e.player !== 1 ? 'happy' : '');
+      $('message').textContent = text;
+      $('result').hidden = false;
+      say(text);
+      if (!robotWon) celebrate();
+      if (!solo) first = Core.other(first);                       // take turns to begin
+      if (document.body.classList.contains('keyboard')) $('again').focus();
+    }
+  };
+  function celebrate() {
+    if (reducedMotion()) return;
+    $('confetti').innerHTML = repeat(14, function (i) {
+      return '<div style="left:' + (i * 37) % 97 + '%;animation-delay:' + (i * 83) % 900 + 'ms">' + (i % 3 ? piece(1 + i % 2) : LEVEL_STAR) + '</div>';
+    });
+    confettiTimer = setTimeout(function () { $('confetti').innerHTML = ''; }, TIMING.confettiMs);
+  }
+  function showHint() {
+    clearTimeout(hintTimer);
+    var hint = session && session.hint();
+    if (!hint) return;
+    view.select(-1);
+    view.showHint(hint, session.current);
+    say(t('hintAt', {n: hint.col + 1}));
+  }
+
+  /* ===== Board input: touch, mouse and keyboard ===== */
+  function labelColumns() {
+    if (!session) return;
+    var board = session.board;
+    Array.prototype.forEach.call(view.layer.columns.children, function (button, col) {
+      var names = [];
+      for (var row = board.rows - 1; row > Core.landingRow(board, col); row--) names.push(pieceName(board.cells[row * board.cols + col]));
+      var full = Core.landingRow(board, col) < 0;
+      button.setAttribute('aria-label', t('column', {n: col + 1}) + ': ' + (names.join(', ') || t('empty')) + (full ? ' (' + t('full') + ')' : ''));
+      button.setAttribute('aria-disabled', String(full));
+    });
+  }
+  function preview(col) {
+    if (!session) return;
+    var usable = session.phase === 'human' && Core.landingRow(session.board, col) >= 0;
+    if (usable && col !== view.selected) view.clearHint();
+    view.select(usable ? col : -1, session.current);
+  }
+  function release(x, y) {
+    var box = view.root.getBoundingClientRect(), col = view.columnAt(x);
+    if (col >= 0 && y > box.top - 30 && y < box.bottom + 30) session.play(col); else preview(-1);
+  }
+  // Small fingers slide: the column under the finger at release is used.
+  function wireColumns(columns) {
+    var finger = null, mouse = false, lastPointer = 0;
+    function find(event) {
+      for (var i = 0; i < event.changedTouches.length; i++) if (event.changedTouches[i].identifier === finger) return event.changedTouches[i];
+      return null;
+    }
+    columns.addEventListener('touchstart', function (event) {
+      event.preventDefault();                                     // no scroll, zoom or duplicate click
+      if (finger !== null && event.touches.length > event.changedTouches.length) return;
+      finger = event.changedTouches[0].identifier;
+      preview(view.columnAt(event.changedTouches[0].clientX));
+    }, false);
+    columns.addEventListener('touchmove', function (event) {
+      event.preventDefault();
+      var touch = find(event);
+      if (touch) preview(view.columnAt(touch.clientX));
+    }, false);
+    columns.addEventListener('touchend', function (event) {
+      event.preventDefault();
+      var touch = find(event);
+      if (!touch) return;
+      finger = null; lastPointer = Date.now();
+      release(touch.clientX, touch.clientY);
+    }, false);
+    columns.addEventListener('touchcancel', function () { finger = null; preview(-1); }, false);
+
+    columns.addEventListener('mousedown', function (event) { mouse = event.button === 0; });
+    columns.addEventListener('mousemove', function (event) { preview(view.columnAt(event.clientX)); });
+    columns.addEventListener('mouseleave', function () { mouse = false; preview(-1); });
+    columns.addEventListener('mouseup', function (event) {
+      if (!mouse) return;
+      mouse = false; lastPointer = Date.now();
+      release(event.clientX, event.clientY);
+    });
+    // Keyboard and screen readers: a click without a touch or mouse release.
+    columns.addEventListener('click', function (event) {
+      if (Date.now() - lastPointer < 500) return;
+      var col = event.target.getAttribute('data-col');
+      if (col !== null) session.play(Number(col));
+    });
+    columns.addEventListener('keydown', function (event) {
+      var key = event.keyCode, now = Number(event.target.getAttribute('data-col')), last = columns.children.length - 1;
+      if (event.repeat && (key === 13 || key === 32)) { event.preventDefault(); return; }
+      var goal = {37: now - 1, 39: now + 1, 36: 0, 35: last}[key];
+      if (goal === undefined) return;
+      event.preventDefault();
+      goal = Math.max(0, Math.min(last, goal));
+      columns.children[now].tabIndex = -1;
+      columns.children[goal].tabIndex = 0;
+      columns.children[goal].focus();
+      preview(goal);
+    });
+  }
+
+  /* ===== Start ===== */
+  function fitBoards() {
+    if (!$('play').hidden && view) view.fit();
+    if (!$('tutorial').hidden && tutorial.view) tutorial.view.fit();
+  }
+  each('[data-icon]', function (node) { node.insertAdjacentHTML('afterbegin', ICONS[node.getAttribute('data-icon')]); });
+  document.querySelector('#solo .faces').innerHTML = character('hedgehog') + character('robot');
+  document.querySelector('#duo .faces').innerHTML = character('hedgehog') + character('cat');
+  each('.level', function (button) {
+    var name = button.getAttribute('data-level');
+    button.querySelector('.stars').innerHTML = repeat(LEVELS[name].stars, function () { return LEVEL_STAR; });
+    button.addEventListener('click', function () { chooseLevel(name); });
+  });
+  $('solo').addEventListener('click', function () { chooseMode(true); });
+  $('duo').addEventListener('click', function () { chooseMode(false); });
+  $('help').addEventListener('click', function () { openTutorial(openMenu); });
+  $('skip').addEventListener('click', function () { tutorial.next(); });
+  $('lang').addEventListener('click', function () { lang = lang === 'de' ? 'en' : 'de'; save('lang', lang); applyLanguage(); });
+  $('back').addEventListener('click', openMenu);
+  $('restart').addEventListener('click', startRound);
+  $('again').addEventListener('click', startRound);
+  $('hint').addEventListener('click', showHint);
+  // An old iOS home screen web app opens ordinary links in Safari; this keeps it inside the app.
+  $('home').addEventListener('click', function (event) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    location.href = this.href;
+  });
+  document.addEventListener('touchmove', function (event) { event.preventDefault(); }, {passive: false});
+  document.addEventListener('contextmenu', function (event) { event.preventDefault(); });
+  document.addEventListener('keydown', function () { document.body.classList.add('keyboard'); });
+  ['touchstart', 'mousedown'].forEach(function (name) {
+    document.addEventListener(name, function () { document.body.classList.remove('keyboard'); }, true);
+  });
+  window.addEventListener('resize', fitBoards);
+  window.addEventListener('orientationchange', function () { setTimeout(fitBoards, 300); });
+  // Leaving cancels a pending computer move; the browser can restore the page later.
+  window.addEventListener('pagehide', function () { clearTimeout(hintTimer); if (session) session.pause(); });
+  window.addEventListener('pageshow', function (event) { if (event.persisted && session) session.resume(); });
+  applyLanguage();
+  chooseLevel('easy');
+}(FourInARow));
+</script>
+</body>
+</html>
