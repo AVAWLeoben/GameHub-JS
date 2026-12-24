@@ -41,6 +41,7 @@ svg{display:block;width:100%;height:100%;pointer-events:none}
 .round[disabled]{opacity:.45}
 .top-right{top:10px;right:10px}.top-right-2{top:10px;right:108px}
 #lang{padding:0;font-size:30px}
+#style{top:10px;left:108px;padding:12px}
 .big{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;
   min-height:64px;padding:6px 26px;border:4px solid #5a391b;border-radius:34px;background:#2f7d3b;color:#fff;white-space:nowrap;box-shadow:0 4px 0 #5a391b}
 .big svg{-webkit-flex:none;flex:none;width:36px;height:36px;margin-right:12px}
@@ -112,6 +113,7 @@ h1{margin:0;height:84px;line-height:84px;font-size:58px;color:#3b2210;text-shado
   .round,#home{width:56px;height:56px}.round{padding:10px;border-width:3px}
   #home,.top-right,.top-right-2{top:6px}#home{left:6px}.top-right{right:6px}.top-right-2{right:70px}
   #lang{font-size:20px}
+  #style{top:6px;left:70px;padding:7px}
   #menu{padding:4px 6px 10px}
   h1{height:56px;line-height:56px;font-size:30px}
   .mode{width:44%;max-width:250px;margin:0 8px;padding:8px;border-radius:24px}
@@ -158,15 +160,47 @@ h1{margin:0;height:84px;line-height:84px;font-size:58px;color:#3b2210;text-shado
 @keyframes grow{to{transform:scale(1.06)}}
 @keyframes tap{0%{transform:translate(60%,110%)}50%{transform:translateY(35%)}65%{transform:translateY(35%) scale(.8)}80%,100%{transform:translateY(35%)}}
 @keyframes fall{to{transform:translate3d(0,1200px,0) rotate(220deg)}}
+/* ===== Classic look: blue plastic, molded stones, plain light room ===== */
+.plain{display:none}
+.classic{color:#1b2a4a;background:#e9edf3;background-image:linear-gradient(#ffffff,#f4f6f9 55%,#d9dfe8);font-family:-apple-system,'Helvetica Neue',Arial,sans-serif}
+.classic h1,.classic #caption{color:#1b2a4a;text-shadow:none}
+.classic .round,.classic #home{color:#1d3fae;border:2px solid #b9c5dc;background:#fff;box-shadow:0 2px 5px rgba(27,42,74,.22)}
+.classic #home img{display:none}.classic #home .plain{display:block;padding:20%}
+.classic .mode,.classic .level{border:2px solid #b9c5dc;background:#fff;box-shadow:0 3px 10px rgba(27,42,74,.16)}
+.classic .mode .label,.classic .big,.classic #skip{background:#1d3fae}
+.classic .big{border:0;box-shadow:0 3px 6px rgba(27,42,74,.3)}
+.classic .level[aria-pressed=true]{background:#e4ebff;border-color:#1d3fae;box-shadow:0 0 0 3px #1d3fae}
+.classic #hint{background:#fff!important}
+.classic .player.active,.classic .player.happy{background:#fff;border-color:#1d3fae;box-shadow:0 3px 10px rgba(27,42,74,.2)}
+.classic .player .character{animation:none}
+.classic .bubble{border:2px solid #b9c5dc}.classic .bubble i{background:#1d3fae}
+.classic #result>div{border:2px solid #b9c5dc;background:#fff;box-shadow:0 3px 12px rgba(27,42,74,.25)}
+.classic .back,.classic .face{background:none;box-shadow:none;border-radius:0}
+.back svg,.face svg{position:absolute;overflow:visible}
+.classic .beam{background:rgba(255,222,70,.5);border-radius:0}
+.classic .finished .item.piece{opacity:.6}
+.classic .finished .item.piece.winner{opacity:1}
+.classic .winner:after{border-width:5px;box-shadow:0 0 0 3px #12297a,inset 0 0 0 2px #12297a}
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
+<!-- Shared shading for the classic look. It must stay outside hidden screens. -->
+<svg style="position:absolute;width:0;height:0" aria-hidden="true" focusable="false"><defs>
+  <linearGradient id="yellow-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff08a"/><stop offset=".5" stop-color="#fbd62f"/><stop offset="1" stop-color="#d9a40c"/></linearGradient>
+  <linearGradient id="yellow-dip" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e3b41c"/><stop offset="1" stop-color="#ffe45c"/></linearGradient>
+  <linearGradient id="red-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a6e"/><stop offset=".5" stop-color="#e2352d"/><stop offset="1" stop-color="#ab1a16"/></linearGradient>
+  <linearGradient id="red-dip" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b9211c"/><stop offset="1" stop-color="#ee4a40"/></linearGradient>
+  <linearGradient id="plastic" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f5cf2"/><stop offset=".55" stop-color="#1f45dc"/><stop offset="1" stop-color="#1836b8"/></linearGradient>
+  <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7d9cff"/><stop offset=".45" stop-color="#2a50e4"/><stop offset="1" stop-color="#0f2689"/></linearGradient>
+  <linearGradient id="tray" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c57ee"/><stop offset="1" stop-color="#142f9f"/></linearGradient>
+</defs></svg>
 <div id="app">
   <a id="home" href="../index.html" data-label="home"><img src="../assets/retBut.png" alt=""><img class="pressed" src="../assets/retBut_clicked.png" alt=""></a>
 
   <div id="menu" class="screen" role="main">
     <button id="help" class="round top-right-2" type="button" data-icon="help" data-label="help"></button>
+    <button id="style" class="round" type="button" data-label="style"></button>
     <button id="lang" class="round top-right" type="button" data-label="language"></button>
     <h1 data-text="title"></h1>
     <div class="row">
@@ -223,7 +257,7 @@ var FourInARow = (function () {
       title: 'Four in a Row', solo: 'Play alone', duo: 'Play together',
       easy: 'Easy', medium: 'Medium', hard: 'Hard', difficulty: 'Difficulty',
       home: 'Return to Game Menu', back: 'Back', restart: 'Start again', again: 'Play again',
-      hint: 'Show a hint', help: 'How to play', skip: 'Skip', language: 'Auf Deutsch umschalten',
+      hint: 'Show a hint', help: 'How to play', skip: 'Skip', language: 'Auf Deutsch umschalten', style: 'Change the board style',
       sun: 'Sun', star: 'Star', empty: 'empty', full: 'full', column: 'Column {n}', board: 'Game board',
       yourTurn: 'Your turn!', turn: '{name}, your turn!', thinking: 'The robot is thinking …',
       win: 'Well done!', winDuo: 'Hooray, {name}!', lose: 'Great try!', draw: 'Great, both of you!',
@@ -234,7 +268,7 @@ var FourInARow = (function () {
       title: 'Vier gewinnt', solo: 'Alleine spielen', duo: 'Zu zweit spielen',
       easy: 'Einfach', medium: 'Mittel', hard: 'Schwer', difficulty: 'Schwierigkeit',
       home: 'Zurück zum Spielemenü', back: 'Zurück', restart: 'Neu starten', again: 'Noch einmal',
-      hint: 'Tipp zeigen', help: 'So geht das Spiel', skip: 'Überspringen', language: 'Switch to English',
+      hint: 'Tipp zeigen', help: 'So geht das Spiel', skip: 'Überspringen', language: 'Switch to English', style: 'Aussehen ändern',
       sun: 'Sonne', star: 'Stern', empty: 'leer', full: 'voll', column: 'Spalte {n}', board: 'Spielfeld',
       yourTurn: 'Du bist dran!', turn: '{name}, du bist dran!', thinking: 'Der Roboter überlegt …',
       win: 'Super gemacht!', winDuo: 'Hurra, {name}!', lose: 'Gut versucht!', draw: 'Toll, ihr beide!',
@@ -480,11 +514,50 @@ var FourInARow = (function () {
   function svg(size, body, name) {
     return '<svg class="' + (name || '') + '" viewBox="0 0 ' + size + ' ' + size + '" aria-hidden="true" focusable="false">' + body + '</svg>';
   }
-  var SUN = svg(100, '<circle cx="50" cy="50" r="46" fill="#ffc526" stroke="#8a4b00" stroke-width="5"/><g stroke="#8a4b00" stroke-width="8" stroke-linecap="round">' +
-    repeat(8, function (i) { return '<path d="M50 17v11" transform="rotate(' + i * 45 + ' 50 50)"/>'; }) + '</g><circle cx="50" cy="50" r="15" fill="#8a4b00"/>');
-  var STAR = svg(100, '<circle cx="50" cy="50" r="46" fill="#3459c9" stroke="#14275f" stroke-width="5"/>' +
-    '<polygon points="50,20 59,39 80,42 65,57 69,78 50,68 31,78 35,57 20,42 41,39" fill="#fff" stroke="#fff" stroke-width="5" stroke-linejoin="round"/>');
-  function piece(player) { return player === 1 ? SUN : STAR; }
+  // Each look has its own colors. The symbols stay, so color alone is never necessary.
+  function sunPiece(fill, dark) {
+    return svg(100, '<circle cx="50" cy="50" r="46" fill="' + fill + '" stroke="' + dark + '" stroke-width="5"/><g stroke="' + dark + '" stroke-width="8" stroke-linecap="round">' +
+      repeat(8, function (i) { return '<path d="M50 17v11" transform="rotate(' + i * 45 + ' 50 50)"/>'; }) + '</g><circle cx="50" cy="50" r="15" fill="' + dark + '"/>');
+  }
+  function starPiece(fill, dark) {
+    return svg(100, '<circle cx="50" cy="50" r="46" fill="' + fill + '" stroke="' + dark + '" stroke-width="5"/>' +
+      '<polygon points="50,20 59,39 80,42 65,57 69,78 50,68 31,78 35,57 20,42 41,39" fill="#fff" stroke="#fff" stroke-width="5" stroke-linejoin="round"/>');
+  }
+  // A molded stone: rim, sunken middle and a relief made of light and dark facets.
+  function moldedPiece(name, light, dark, edge, relief) {
+    return svg(100, '<circle cx="50" cy="50" r="47" fill="url(#' + name + '-rim)" stroke="' + edge + '" stroke-width="2"/>' +
+      '<circle cx="50" cy="50" r="37" fill="url(#' + name + '-dip)" stroke="' + edge + '" stroke-width="1.5"/>' +
+      '<circle cx="50" cy="50" r="33.500" fill="none" stroke="' + light + '" stroke-width="1.5" opacity=".7"/>' + relief(light, dark));
+  }
+  function facets(points, inner, outer, offset, light, dark) {
+    function at(radius, step) {
+      var angle = Math.PI * step / points - Math.PI / 2;
+      return (50 + radius * Math.cos(angle)).toFixed(1) + ',' + (50 + radius * Math.sin(angle)).toFixed(1);
+    }
+    return repeat(points * 2, function (i) {
+      var tip = i % 2 ? i + 1 : i, valley = i % 2 ? i : i + 1;
+      return '<polygon points="' + at(offset, tip) + ' ' + at(outer, tip) + ' ' + at(inner, valley) + '" fill="' + (i % 2 ? light : dark) + '"/>';
+    });
+  }
+  function starRelief(light, dark) { return facets(5, 11, 28, 0, light, dark); }
+  function sunRelief(light, dark) {
+    return facets(8, 16, 29, 14, light, dark) + '<circle cx="50" cy="50" r="13" fill="' + light + '" stroke="' + dark + '" stroke-width="3"/>';
+  }
+  var LOOKS = {
+    wood:    {board: '#b07a43', edge: '#5a391b', pieces: [sunPiece('#ffc526', '#8a4b00'), starPiece('#3459c9', '#14275f')]},
+    classic: {board: '#1f45dc', edge: '#12297a', pieces: [
+      moldedPiece('yellow', '#fff6b0', '#b98500', '#a87800', sunRelief), moldedPiece('red', '#ff9c92', '#8d1310', '#7d100c', starRelief)]}
+  };
+  var look = 'wood';
+  function piece(player) { return LOOKS[look].pieces[player - 1]; }
+  // A small board that shows the look the button changes to.
+  function lookIcon(name) {
+    var colors = LOOKS[name], spots = [[30, 30, 0], [70, 30, 1], [30, 70, 1], [70, 70, 0]];
+    return svg(100, '<rect x="4" y="4" width="92" height="92" rx="20" fill="' + colors.board + '" stroke="' + colors.edge + '" stroke-width="7"/>' +
+      spots.map(function (spot) {
+        return '<g transform="translate(' + (spot[0] - 18) + ' ' + (spot[1] - 18) + ') scale(.36)">' + colors.pieces[spot[2]].replace(/<\/?svg[^>]*>/g, '') + '</g>';
+      }).join(''));
+  }
 
   function eyes(x1, x2, y) {
     return [x1, x2].map(function (x) {
@@ -506,12 +579,22 @@ var FourInARow = (function () {
       '<rect x="15" y="22" width="70" height="66" rx="20" fill="#7fd1cf" stroke="#2c5a63" stroke-width="3"/><rect x="24" y="33" width="52" height="44" rx="14" fill="#eafffb"/>' +
       eyes(39, 61, 50) + cheeks(32, 68, 60) + smile(62)
   };
-  function character(name) { return svg(100, ART[name], 'character'); }
+  // Plain figures for the classic look, in the color of the player's stones.
+  function person(color) {
+    return '<circle cx="50" cy="32" r="18" fill="url(#' + color + '-rim)"/><path d="M14 88c0-22 14-34 36-34s36 12 36 34z" fill="url(#' + color + '-rim)"/>';
+  }
+  var PLAIN = {
+    hedgehog: person('yellow'), cat: person('red'),
+    robot: '<rect x="14" y="18" width="72" height="50" rx="7" fill="url(#red-rim)"/><rect x="21" y="25" width="58" height="36" rx="3" fill="#fff"/>' +
+      '<g fill="#c9302a"><circle cx="39" cy="43" r="5"/><circle cx="61" cy="43" r="5"/><path d="M43 68h14l3 12h10v6H30v-6h10z"/></g>'
+  };
+  function character(name) { return svg(100, (look === 'classic' ? PLAIN : ART)[name], 'character'); }
   function lineIcon(d) { return svg(48, '<path d="' + d + '" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>'); }
   var ICONS = {
     back: lineIcon('M28 10L14 24l14 14M15 24h22'),
     restart: lineIcon('M38 24a14 14 0 1 1-4-10M35 5v10H25'),
     hint: lineIcon('M18 35c0-6-7-8-7-17a13 13 0 0 1 26 0c0 9-7 11-7 17zM19 43h10'),
+    home: lineIcon('M7 23L24 8l17 15M12 20v20h24V20M20 40V29h8v11'),
     help: lineIcon('M16 17a8 8 0 1 1 12 7c-3 2-4 3-4 7M24 40v.1'),
     skip: svg(48, '<path d="M8 11l15 13L8 37zM24 11l15 13-15 13z" fill="currentColor"/><path d="M42 11v26" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>')
   };
@@ -538,25 +621,48 @@ var FourInARow = (function () {
     fit: function () {
       var area = this.root.parentNode, width = area.clientWidth, height = area.clientHeight;
       if (!width || !height) return;
+      var tray = look === 'classic' ? 0.5 : 0;                    // height of the tray in rows
       var maxCol = Math.floor((width - 2 * FRAME) / this.cols);
-      this.cell = Math.max(20, Math.min(maxCol, Math.floor((height - 2 * FRAME) / (this.rows + 1)), 140));
+      this.cell = Math.max(20, Math.min(maxCol, Math.floor((height - 2 * FRAME) / (this.rows + 1 + tray)), 140));
       this.col = Math.min(maxCol, Math.max(this.cell, 56));       // keep touch columns wide
       var w = this.col * this.cols, h = this.cell * this.rows;
       this.root.style.width = w + 2 * FRAME + 'px';
       this.root.style.height = h + this.cell + 2 * FRAME + 'px';
       this.root.style.left = Math.floor((width - w - 2 * FRAME) / 2) + 'px';
-      this.root.style.top = Math.floor((height - h - this.cell - 2 * FRAME) / 2) + 'px';
+      this.root.style.top = Math.floor((height - h - this.cell * (1 + tray) - 2 * FRAME) / 2) + 'px';
       for (var name in this.layer) {
         var style = this.layer[name].style, tall = name === 'columns';
         style.left = FRAME + 'px'; style.width = w + 'px';
         style.top = (tall ? 0 : this.cell + FRAME) + 'px'; style.height = h + (tall ? this.cell + FRAME : 0) + 'px';
       }
       this.layer.face.style.backgroundSize = this.col + 'px ' + this.cell + 'px';
+      if (tray) this.drawPlastic(w, h, tray * this.cell, Math.min(this.cell * 0.3, parseInt(this.root.style.left, 10) + area.offsetLeft));
       Array.prototype.forEach.call(this.root.querySelectorAll('.item'), this.place, this);
       Array.prototype.forEach.call(this.layer.columns.children, function (button, i) {
         button.style.left = i * this.col + 'px'; button.style.width = this.col + 'px';
       }, this);
       if (this.beam) this.placeBeam();
+    },
+    // The classic board: wall with real holes, molded rings, side posts and a tray.
+    drawPlastic: function (w, h, tray, overhang) {
+      var F = FRAME, W = w + 2 * F, H = h + 2 * F, radius = this.cell * 0.4, line = this.cell * 0.06;
+      var holes = '', rings = '', depth = '';
+      for (var row = 0; row < this.rows; row++) for (var col = 0; col < this.cols; col++) {
+        var x = F + (col + 0.5) * this.col, y = F + (row + 0.5) * this.cell;
+        holes += 'M' + (x - radius) + ' ' + y + 'a' + radius + ' ' + radius + ' 0 1 0 ' + 2 * radius + ' 0a' + radius + ' ' + radius + ' 0 1 0 ' + -2 * radius + ' 0z';
+        rings += '<circle cx="' + x + '" cy="' + y + '" r="' + (radius + line / 2) + '"/>';
+        depth += '<circle cx="' + (x - radius * 0.13) + '" cy="' + (y + radius * 0.09) + '" r="' + radius * 0.96 + '"/>';
+      }
+      var open = '<svg style="left:' + -F + 'px;top:' + -F + 'px;width:' + W + 'px;height:' + H + 'px" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true" focusable="false">';
+      this.layer.back.innerHTML = open + '<rect x="2" y="2" width="' + (W - 4) + '" height="' + (H - 4) + '" rx="5" fill="#12297a"/><g fill="#fbfcfe">' + depth + '</g></svg>';
+      var left = -overhang, right = W + overhang, slope = tray * 0.35;
+      this.layer.face.innerHTML = open +
+        '<ellipse cx="' + W / 2 + '" cy="' + (H + tray) + '" rx="' + W * 0.54 + '" ry="' + tray * 0.16 + '" fill="#1b2a4a" opacity=".16"/>' +
+        '<path fill="url(#plastic)" fill-rule="evenodd" d="M5 0H' + (W - 5) + 'q5 0 5 5V' + H + 'H0V5q0-5 5-5z' + holes + '"/>' +
+        '<g fill="none" stroke="url(#ring)" stroke-width="' + line + '">' + rings + '</g>' +
+        '<path d="M1.500 ' + H + 'V6q0-4.500 4.500-4.500H' + (W - 6) + '" fill="none" stroke="#8ea9ff" stroke-width="2" opacity=".8"/>' +
+        '<path d="M' + left + ' ' + (H - 2) + 'H' + right + 'L' + (right - slope) + ' ' + (H + tray) + 'H' + (left + slope) + 'z" fill="url(#tray)"/>' +
+        '<path d="M' + left + ' ' + (H - 1) + 'H' + right + '" stroke="#7d9cff" stroke-width="3" stroke-linecap="round"/></svg>';
     },
     place: function (node) {
       var gap = Math.round(this.cell * 0.05), size = this.cell - 2 * gap;
@@ -671,7 +777,7 @@ var FourInARow = (function () {
   };
 
   /* ===== Screens ===== */
-  // Same guarded storage as the other GameHub games: only language and "tutorial seen".
+  // Same guarded storage as the other GameHub games: only language, look and "tutorial seen".
   var STORE = 'gamehub-four-v1';
   var saved = (function () { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } }());
   function save(key, value) { saved[key] = value; try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch (e) {} }
@@ -693,6 +799,13 @@ var FourInARow = (function () {
     each('[data-text]', function (node) { node.textContent = t(node.getAttribute('data-text')); });
     each('[data-label]', function (node) { node.setAttribute('aria-label', t(node.getAttribute('data-label'))); });
     $('lang').textContent = lang === 'de' ? 'EN' : 'DE';
+  }
+  function chooseLook(name) {
+    look = name;
+    document.body.classList[name === 'classic' ? 'add' : 'remove']('classic');
+    document.querySelector('#solo .faces').innerHTML = character('hedgehog') + character('robot');
+    document.querySelector('#duo .faces').innerHTML = character('hedgehog') + character('cat');
+    $('style').innerHTML = lookIcon(name === 'classic' ? 'wood' : 'classic');
   }
   function chooseLevel(name) {
     levelName = name;
@@ -773,7 +886,7 @@ var FourInARow = (function () {
     }
   };
   function celebrate() {
-    if (reducedMotion()) return;
+    if (reducedMotion() || look === 'classic') return;
     $('confetti').innerHTML = repeat(14, function (i) {
       return '<div style="left:' + (i * 37) % 97 + '%;animation-delay:' + (i * 83) % 900 + 'ms">' + (i % 3 ? piece(1 + i % 2) : LEVEL_STAR) + '</div>';
     });
@@ -871,8 +984,7 @@ var FourInARow = (function () {
     if (!$('tutorial').hidden && tutorial.view) tutorial.view.fit();
   }
   each('[data-icon]', function (node) { node.insertAdjacentHTML('afterbegin', ICONS[node.getAttribute('data-icon')]); });
-  document.querySelector('#solo .faces').innerHTML = character('hedgehog') + character('robot');
-  document.querySelector('#duo .faces').innerHTML = character('hedgehog') + character('cat');
+  $('home').insertAdjacentHTML('beforeend', '<span class="plain">' + ICONS.home + '</span>');
   each('.level', function (button) {
     var name = button.getAttribute('data-level');
     button.querySelector('.stars').innerHTML = repeat(LEVELS[name].stars, function () { return LEVEL_STAR; });
@@ -883,6 +995,7 @@ var FourInARow = (function () {
   $('help').addEventListener('click', function () { openTutorial(openMenu); });
   $('skip').addEventListener('click', function () { tutorial.next(); });
   $('lang').addEventListener('click', function () { lang = lang === 'de' ? 'en' : 'de'; save('lang', lang); applyLanguage(); });
+  $('style').addEventListener('click', function () { chooseLook(look === 'classic' ? 'wood' : 'classic'); save('look', look); });
   $('back').addEventListener('click', openMenu);
   $('restart').addEventListener('click', startRound);
   $('again').addEventListener('click', startRound);
@@ -905,6 +1018,7 @@ var FourInARow = (function () {
   window.addEventListener('pagehide', function () { clearTimeout(hintTimer); if (session) session.pause(); });
   window.addEventListener('pageshow', function (event) { if (event.persisted && session) session.resume(); });
   applyLanguage();
+  chooseLook(saved.look === 'classic' ? 'classic' : 'wood');
   chooseLevel('easy');
 }(FourInARow));
 </script>
