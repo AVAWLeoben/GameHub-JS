@@ -588,8 +588,9 @@ const Rules = {
    Second ruleset: one die, one car per space, bank and town hall, free spaces,
    a personal throw for the nights, another turn after a six and real auctions. */
 const Classic = {
-  // Cash that an AI keeps, plots it wants, entrances per hotel. Found with several thousand test matches.
-  STYLE: {relaxed: {reserve: 500, plots: 5, gates: 2, bold: 5000}, strategic: {reserve: 1500, plots: 3, gates: 3, bold: 700}, tycoon: {reserve: 4000, plots: 2, gates: 9, bold: 700}},
+  // Cash that an AI keeps, plots it wants, entrances per hotel, weight of the rent (small = more important),
+  // most buildings in one application, cash that must remain after the double price. Found with several thousand test matches.
+  STYLE: {relaxed: {reserve: 500, plots: 5, gates: 2, bold: 5000, most: 1, spare: -Infinity}, strategic: {reserve: 1500, plots: 3, gates: 3, bold: 700, most: 2, spare: 500}, tycoon: {reserve: 4000, plots: 2, gates: 9, bold: 700, most: 3, spare: 1500}},
   travel(s, p, n, ev) {
     const from = p.pos, taken = i => s.players.some(q => q !== p && !q.out && q.pos === i);
     let steps = n; while (taken((from + steps) % Config.SPACES)) steps++;      // only one car on a space
@@ -695,6 +696,9 @@ const AI = {
     for (const o of opts) {
       if (o.a === 'end' || o.a === 'again' || o.free || p.cash - (o.need && !o.park && !s.opts.family ? o.cost * 1.35 : o.max) < reserve) continue;   // the die can double the price
       const q = s.resorts[o.r], r = RESORTS[o.r]; let v = 0;
+      // Careful planning: only a few buildings in one application, and even the double price must be payable.
+      // A third building only when the double price takes less than half of the cash.
+      if (plan && o.need && !o.park) { const n = o.stage - q.stage; if (n > plan.most || p.cash - o.cost * 2 < plan.spare || (n > 2 && o.cost * 4 > p.cash)) continue; }
       if (plan) { v = {buy: o.from >= 0 ? (Rules.owned(s, p.i).length <= plan.plots && p.cash - o.cost - r.dev[0] >= plan.reserve / 2 ? 3.5 : 0) : Rules.owned(s, p.i).length < plan.plots ? 3 : 0, dev: 4 + (level === 'relaxed' ? 0 : Rules.rate(s, o.r, o.stage).night / plan.bold + q.ent.length * 0.1), ent: q && q.ent.length < plan.gates ? 2 : 0}[o.a] || 0; if (v) v -= o.cost / 10000; }
       else if (level === 'relaxed') v = {buy: Rules.owned(s, p.i).length < 3 ? 3 : 0, dev: 4, ent: q && q.ent.length < 3 ? 2 : 0, reno: 0, hub: 0}[o.a] - (o.cost / 10000);
       else {
