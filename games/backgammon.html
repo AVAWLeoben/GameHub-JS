@@ -974,7 +974,7 @@ function layout(now) {
 }
 function apply() {
   Store.set('settings', Settings); Sfx.on = Settings.sound; GL.quality = Settings.gfx; document.documentElement.lang = Settings.lang; document.body.classList.toggle('calm', Settings.calm); const hr = new Date().getHours(); World.nightGoal = Settings.day === 'night' || (Settings.day === 'auto' && (hr >= 19 || hr < 6)) ? 1 : 0;
-  if (World.plate && World.look !== THEMES[Settings.theme]) { World.board(Settings.theme); World.dies(Settings.theme); World.numbers(Game.s && Game.s.opts.mode === 'two' ? Game.s.turn : 0, layoutNow.yaw); } if (document.body.dataset.screen === 'title' && World.plate && $('#title').innerHTML) { const m = !$('#modal').hidden; const h = $('#modal').innerHTML, c = $('#modal').className; UI.title(); if (m) { $('#modal').innerHTML = h; $('#modal').className = c; $('#modal').hidden = false; } } if (Game.s) { layout(true); UI.hud(); } else layout(true);
+  if (World.plate && World.look !== THEMES[Settings.theme]) { World.board(Settings.theme); World.dies(Settings.theme); World.numbers(Game.s && Game.s.opts.mode === 'two' ? Game.s.turn : 0, layoutNow.yaw); } if (document.body.dataset.screen === 'title' && World.plate && $('#title').innerHTML) { const m = !$('#modal').hidden; const h = $('#modal').firstElementChild, c = $('#modal').className; UI.title(); if (m) { $('#modal').replaceChildren(h); $('#modal').className = c; $('#modal').hidden = false; } } if (Game.s) { layout(true); UI.hud(); } else layout(true);
 }
 function frame(now) {
   requestAnimationFrame(frame); if (document.hidden) { last = now; return; } const raw = (now - last) / 1000 || 0.016, dt = Math.min(0.05, raw); last = now; frames++; const inGame = document.body.dataset.screen === 'game';
