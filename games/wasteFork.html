@@ -1,259 +1,938 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<script id="gamehub-orientation-device">
-  // Do not treat a narrow desktop browser window as a phone in portrait.
-  // iPadOS can identify itself as macOS, hence the MacIntel touch check.
-  (() => {
-    const ua = navigator.userAgent || '';
-    const ipadOS = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
-    if (/Android|iPad|iPhone|iPod|Silk|Kindle|PlayBook|Mobile|Tablet/i.test(ua) || ipadOS) {
-      document.documentElement.classList.add('gamehub-handheld');
-    }
-  })();
-</script>
-<title>Waste Fork · GameHub</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1c2a36">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Waste Fork">
+<title>Waste Fork</title>
+<!-- Waste Fork 3D: one self-contained file. No libraries, no external files, works offline.
+     Script parts: sim (levels, driving, stacking, no DOM), engine (geometry and WebGL, shared with Grand Resort Empire
+     and Backgammon), world (models, yard, camera, sound), ui (text, screens, input, main loop). -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f8f54'/%3E%3Cpath d='M12 44V26h12l6 10h8v8zM42 14v32h16' fill='%23ffd23a' stroke='%231d2733' stroke-width='3'/%3E%3Ccircle cx='19' cy='47' r='6' fill='%231d2733'/%3E%3Ccircle cx='35' cy='47' r='6' fill='%231d2733'/%3E%3C/svg%3E">
 <style>
-body{margin:0;background:#141d23;color:#faf9ef;font:18px system-ui;overscroll-behavior:none}#game{height:100vh;height:100dvh;width:100%}canvas{display:block;touch-action:none}
-#home{position:fixed;top:max(6px,env(safe-area-inset-top));left:max(6px,env(safe-area-inset-left));width:88px;height:88px;z-index:5;touch-action:manipulation}
-#home img{position:absolute;width:100%;height:100%;object-fit:contain}#home .pressed{opacity:0}#home:active .pressed{opacity:1}
-button{font:600 20px system-ui;min-height:56px;padding:12px 20px;color:#faf9ef;background:#3aa97a;border:2px solid #b3f5cd;border-radius:12px;touch-action:manipulation}
-#drop{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));right:12px;z-index:4;background:#414e51;min-width:194px}#drop.ready{background:#23a568}
-[hidden]{display:none!important}.panel{position:fixed;inset:0;background:#08101acc;display:flex;align-items:center;justify-content:center;padding:90px 12px 20px;box-sizing:border-box;overflow:auto}
-.box{text-align:center;background:#1e2b37;border:3px solid #aad1c2;border-radius:18px;padding:20px;max-width:450px}
-h1{font-size:28px;color:#ffcb66;margin:8px}#tier{font-size:76px;color:#f3d066;margin:8px}#details{white-space:pre-line;line-height:1.7}#replay{background:#314349;margin:8px}#status{padding:110px 20px;text-align:center}
-@media(max-height:500px){.panel{align-items:flex-start}.box{padding:12px}#tier{font-size:48px}#details{line-height:1.4}}
-</style><style id="gamehub-landscape">
-/* Like WastePizza: one proportional landscape game frame; Phaser FITs its own canvas. */
-html,body{margin:0;width:100%;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;overscroll-behavior:none}
-#viewport{position:fixed;inset:0;box-sizing:border-box;
- padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px)
-         env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
- display:grid;place-items:center;container-type:size;overflow:hidden}
-#playfield{position:relative;overflow:hidden;isolation:isolate;transform:translateZ(0);
- width:min(100%,133.333dvh);aspect-ratio:4/3;max-height:100%;container-type:inline-size}
-@supports (width:1cqh){#playfield{width:min(100cqw,133.333cqh)}}
-#playfield #game{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;
- max-width:none!important;max-height:none!important;min-width:0!important;min-height:0!important;margin:0!important}
-#playfield canvas{display:block;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#playfield header{position:absolute!important;top:1.25cqw!important;left:1.25cqw!important;
- width:12.5cqw!important;height:12.5cqw!important;padding:0!important;z-index:6!important;background:transparent!important}
-#playfield header .home-button,#playfield header .home-button img{width:100%!important;height:100%!important}
-#playfield #home{top:1.25cqw!important;left:1.25cqw!important;right:auto!important;
- width:9cqw!important;height:9cqw!important;z-index:6!important}
-#playfield #pause{top:1.25cqw!important;right:1.25cqw!important;z-index:6!important}
-#playfield .panel{position:absolute!important;inset:0!important;z-index:4;box-sizing:border-box;
- padding:1.75cqw!important;overflow:auto;align-items:center;justify-content:center}
-#playfield .panel .box{max-width:94%;padding:clamp(8px,2cqw,24px)!important;
- font-size:clamp(11px,1.9cqw,18px);}
-#playfield .panel h1{font-size:clamp(18px,3.5cqw,34px);margin:.35em 0}
-#playfield .panel h2{font-size:clamp(15px,2.8cqw,26px);margin:.35em 0}
-#playfield .panel p{margin:.45em 0}
-#playfield .panel button{min-height:clamp(33px,5.5cqw,52px);padding:clamp(4px,.8cqw,12px) clamp(10px,2.3cqw,24px);
- font-size:clamp(12px,2cqw,18px)}
-#orientation-warning{display:none;position:fixed;inset:0;z-index:2147483646;box-sizing:border-box;
- background:#0a1924;color:white;place-content:center;justify-items:center;text-align:center;gap:16px;padding:24px;
- font:600 20px/1.4 system-ui,sans-serif}
-#orientation-warning a{color:#ffe3a4}
-@media (orientation: portrait) { html.gamehub-handheld #orientation-warning { display: grid; } }
+:root{--ink:#1d2733;--deep:#1c2a36;--sun:#ffd23a;--sun2:#f2a81d;--green:#2f8f54;--paper:#fffaf0;--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}html,body{height:100%;overflow:hidden;background:var(--deep);overscroll-behavior:none;position:fixed;inset:0}
+body{font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:#fff;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}[hidden]{display:none!important}#world{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+h1,h2,h3{font-family:"Arial Rounded MT Bold","Avenir Next",system-ui,sans-serif;line-height:1.1}button,a.pill{font:inherit;font-weight:700;color:var(--ink);background:var(--paper);border:0;border-radius:14px;min-height:46px;padding:8px 16px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-align:center;text-decoration:none;box-shadow:0 4px 0 #b9ae96;touch-action:manipulation}button.go{background:linear-gradient(#ffe06a,var(--sun2));box-shadow:0 4px 0 #a86f08}button small{display:block;font-weight:500;font-size:13px;opacity:.8}button:disabled{opacity:.5;cursor:default;box-shadow:none}
+button.press,a.pill.press{transform:translateY(4px) scale(.97);filter:brightness(1.1);box-shadow:0 0 0 4px rgba(255,210,58,.9)}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #2f80d8;outline-offset:2px}.ic{width:46px;padding:0;flex:none}
+#title{position:absolute;inset:0;padding:calc(18px + var(--t)) calc(24px + var(--r)) calc(18px + var(--b)) calc(28px + var(--l));display:flex;flex-direction:column;justify-content:center;gap:20px;pointer-events:none}#title>*{pointer-events:auto;width:min(330px,100%)}.brand h1{font-size:clamp(54px,9vw,84px);line-height:.88;color:var(--sun);-webkit-text-stroke:2px #5a3c05;paint-order:stroke fill;text-shadow:0 5px 0 #7a5208,0 10px 22px rgba(0,0,0,.4)}.brand p{font-size:17px;font-weight:600;margin-top:14px;text-shadow:0 1px 6px #000,0 0 14px rgba(0,0,0,.7);text-wrap:balance}#title nav{display:grid;gap:12px}#title nav button{min-height:54px;font-size:18px;flex-direction:column;gap:0}#title nav button.go{font-size:23px;min-height:62px}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}#title .row button{min-height:46px;font-size:16px}
+[data-mode=tall] #title{justify-content:space-between;align-items:center;text-align:center}[data-mode=side] #title{flex-direction:row;align-items:center;justify-content:space-between}[data-mode=side] #title nav{gap:9px;width:290px}[data-mode=side] #title nav button{min-height:44px;font-size:16px}[data-mode=side] #title nav button.go{min-height:52px;font-size:20px}
+#levels,#modal{position:absolute;inset:0;z-index:20;display:grid;place-items:center;padding:calc(10px + var(--t)) calc(10px + var(--r)) calc(10px + var(--b)) calc(10px + var(--l));background:rgba(16,26,36,.45)}.card{background:var(--paper);color:var(--ink);border-radius:22px;padding:18px;width:min(430px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;box-shadow:0 18px 50px rgba(0,0,0,.45);border-top:8px solid var(--sun)}.card button{background:#fff;box-shadow:0 3px 0 #cfc4aa;border:2px solid #e3d9c0}.card button.go{background:linear-gradient(#ffe06a,var(--sun2));border-color:#f2a81d;box-shadow:0 3px 0 #a86f08}#levels .card{width:min(860px,100%)}.wide .card{width:min(780px,100%)}.card header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}.card h2{font-size:26px}.card h3{font-size:15px;margin:14px 0 6px;color:var(--green)}.card p{margin:5px 0}.card footer{display:flex;justify-content:flex-end;gap:10px;margin-top:14px;flex-wrap:wrap}.body{overflow:auto;flex:1;min-height:0;padding:2px}.note{font-size:14px;color:#56616d}.list{display:grid;gap:11px;margin-top:12px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}.cols section>h3:first-child{margin-top:2px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:11px}.grid button{flex-direction:column;gap:3px;padding:9px 6px;min-height:98px}.grid i{font:800 24px system-ui;color:var(--sun2)}.grid span{font-size:14px;line-height:1.15;min-height:32px;display:grid;place-items:center}.grid em{font-style:normal;height:20px}.star{width:21px;height:21px;fill:#d9d2c0;stroke:#b9ae96;stroke-width:1.2}.star.on{fill:#ffc91f;stroke:#b07a0a}.sum{display:flex;align-items:center;gap:5px;white-space:nowrap}.paint{display:flex;gap:10px;flex-wrap:wrap}.paint button{width:46px;height:46px;border-radius:50%;padding:0;border:4px solid #fff;box-shadow:0 0 0 2px #cfc4aa}.paint button[aria-pressed=true]{box-shadow:0 0 0 4px var(--green)}.paint small{color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;opacity:1;font-weight:800}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:7px}.seg button{box-shadow:none;padding:6px}.seg [aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}.chk{display:flex;gap:11px;align-items:center;margin-top:12px;min-height:40px;cursor:pointer;font-weight:600}.chk input{width:26px;height:26px;accent-color:var(--green)}
+#modal .card>h2{text-align:center}#modal.stay .card{width:min(540px,100%)}#modal.stay footer{flex-wrap:nowrap}#modal.stay footer button{flex:1 1 auto;padding:8px 10px;line-height:1.15}.goals{list-style:none;padding:0;margin:14px 0 8px;display:grid;gap:8px}.goals li{display:flex;gap:12px;align-items:center;opacity:.65}.goals li.on{opacity:1;font-weight:600}.goals .star{width:40px;height:40px;flex:none}.goals .on .star{animation:pop .5s backwards}.goals li:nth-child(2) .star{animation-delay:.25s}.goals li:nth-child(3) .star{animation-delay:.5s}@keyframes pop{from{transform:scale(0) rotate(-90deg)}60%{transform:scale(1.35)}}.pts,.big,.pts+.note{text-align:center;font-size:18px}.big{font-size:26px;font-weight:800}.pts+.note{font-size:15px}.rec{color:#c2410c}
+#game{pointer-events:none}#top{position:absolute;left:calc(10px + var(--l));right:calc(10px + var(--r));top:calc(8px + var(--t));display:flex;gap:8px;align-items:flex-start;z-index:5}#pause{pointer-events:auto;width:48px;height:48px;padding:0;margin-left:auto;flex:none}#chips{display:flex;gap:7px;flex-wrap:wrap}.chip{display:flex;align-items:center;gap:6px;background:rgba(24,36,48,.82);border-radius:24px;padding:4px 12px 4px 4px;font-weight:800;font-size:19px;border:2px solid transparent}.chip img{width:36px;height:36px;display:block}.chip.now{border-color:var(--sun);animation:beat 1s infinite}@keyframes beat{50%{transform:scale(1.07)}}#info{background:rgba(24,36,48,.82);border-radius:14px;padding:4px 13px;text-align:center;line-height:1.15;min-width:92px;margin-left:auto}#info+#pause{margin-left:0}#clock b{font-size:22px;font-variant-numeric:tabular-nums}#clock small{margin-left:7px;color:var(--sun)}#clock .late{color:#ffb39a}#clock .hot{color:#ff6b57}#score{font-size:13px;opacity:.9}
+#hint{position:absolute;left:0;right:0;top:calc(64px + var(--t));text-align:center;font-weight:700;font-size:17px;text-shadow:0 1px 5px #000,0 0 12px rgba(0,0,0,.7);z-index:4;padding:0 12px}[data-mode=tall] #hint{top:auto;bottom:calc(150px + var(--b))}[data-mode=side] #hint{top:auto;bottom:calc(10px + var(--b));padding:0 150px}[data-mode=wide] #hint{top:auto;bottom:calc(18px + var(--b))}[data-mode=tall] #top{flex-wrap:wrap}[data-mode=tall] #info{margin-left:0;order:-2}[data-mode=tall] #top #pause{order:-1;margin-left:auto}[data-mode=tall] #chips{width:100%}
+#pad{position:absolute;right:calc(16px + var(--r));bottom:calc(18px + var(--b));display:flex;align-items:flex-end;gap:14px;z-index:6}[data-side=left] #pad{right:auto;left:calc(16px + var(--l));flex-direction:row-reverse}#pad button{pointer-events:auto;touch-action:none}#act{width:112px;height:112px;border-radius:50%;flex-direction:column;gap:0;font-size:15px;background:rgba(255,250,240,.88);padding:0}#act.load{background:linear-gradient(#ffe06a,var(--sun2));box-shadow:0 5px 0 #a86f08}#act.ready{animation:ready .6s infinite;background:linear-gradient(#8ff0a4,#37b45e);box-shadow:0 5px 0 #1d7a3c}@keyframes ready{50%{transform:scale(1.09)}}#act.press{animation:none}#lift{display:none;flex-direction:column;gap:12px}[data-fork=hand] #lift{display:flex}#lift button{width:66px;height:66px;border-radius:20px;padding:0}
+#wheel{position:absolute;left:calc(14px + var(--l));bottom:calc(16px + var(--b));width:150px;height:150px;z-index:6;pointer-events:auto;touch-action:none;display:none;filter:drop-shadow(0 4px 6px rgba(0,0,0,.4))}#wheel svg{width:100%;height:100%;display:block}#drive{display:none;gap:12px}#drive button{width:74px;height:92px;border-radius:16px 16px 22px 22px;flex-direction:column;gap:2px;font-size:14px;padding:4px}#gas{background:linear-gradient(#a6efb4,#4fc070);box-shadow:0 5px 0 #1d7a3c}#rev{background:linear-gradient(#ffc2b5,#ee7d66);box-shadow:0 5px 0 #a13a26}
+[data-control=wheel] #wheel{display:block}[data-control=wheel] #drive{display:flex}[data-control=wheel] #pad{flex-direction:column;align-items:flex-end}[data-control=wheel] #act{width:92px;height:92px;font-size:14px}[data-control=wheel] #lift{position:absolute;right:104px;top:0;flex-direction:row}[data-control=wheel] #lift button{width:58px;height:58px}[data-side=left][data-control=wheel] #wheel{left:auto;right:calc(14px + var(--r))}[data-side=left][data-control=wheel] #pad{align-items:flex-start}[data-side=left][data-control=wheel] #lift{right:auto;left:104px}[data-control=wheel][data-mode=tall] #hint{bottom:calc(236px + var(--b))}[data-control=wheel][data-mode=wide] #hint,[data-control=wheel][data-mode=side] #hint{padding:0 200px}[data-mode=side] #wheel{width:132px;height:132px}
+#toast{position:absolute;left:0;right:0;top:calc(112px + var(--t));z-index:12;display:grid;place-items:center;pointer-events:none;padding:0 14px}[data-mode=side] #toast{top:calc(62px + var(--t))}#toast p{background:rgba(24,36,48,.92);border-radius:18px;padding:9px 20px;font-size:19px;font-weight:800;text-align:center;animation:in .2s}#toast .fine{background:#2f8f54}#toast .bad{background:#c2392c}#toast .name{font-size:26px;background:var(--sun);color:var(--ink)}@keyframes in{from{opacity:0;transform:translateY(10px) scale(.9)}}#float b{position:absolute;z-index:9;transform:translate(-50%,-50%);font-size:24px;text-shadow:0 2px 0 #1d2733,0 0 8px #000;animation:fly 1.3s forwards;pointer-events:none}#float .top{color:var(--sun);font-size:32px}@keyframes fly{to{transform:translate(-50%,-90px);opacity:0}}
+#load{position:absolute;inset:0;z-index:40;background:var(--deep);display:grid;place-content:center;justify-items:center;gap:16px;text-align:center;padding:20px}#load h1{font-size:54px;color:var(--sun)}#load div{width:240px;height:14px;border-radius:7px;background:#33475a;overflow:hidden}#load i{display:block;height:100%;width:0;background:var(--sun)}
+@media(max-width:620px){.cols{grid-template-columns:1fr}.grid{grid-template-columns:repeat(3,1fr);gap:8px}.card{padding:14px}.card h2{font-size:22px}#act{width:104px;height:104px}}@media(max-height:520px){.pts+.note{margin:0}.grid{grid-template-columns:repeat(6,1fr);gap:7px}.grid button{min-height:84px;padding:5px 3px}.grid span{font-size:12.5px;min-height:29px}.grid i{font-size:20px}.star{width:16px;height:16px}.list{grid-template-columns:1fr 1fr}.card{padding:12px 16px}.goals{margin:8px 0 4px;gap:4px}.goals .star{width:28px;height:28px}.card footer{margin-top:8px}#act{width:100px;height:100px}#lift button{width:58px;height:58px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
-</head><body>
-<div id="viewport"><div id="playfield">
-
-<a id="home" href="../index.html" aria-label="Return to Game Menu"><img src="../assets/retBut.png" alt=""><img class="pressed" src="../assets/retBut_clicked.png" alt=""></a>
-<main id="game" aria-label="Waste Fork"><p id="status">Loading Waste Fork…</p></main>
-<button id="drop" hidden>Drop pallet</button>
-<section id="results" class="panel" hidden><div class="box"><h1 id="title"></h1><div id="tier"></div><p id="details"></p><h2 id="score"></h2><button id="next">Next level</button><button id="replay">Replay level</button></div></section>
-</div></div>
-<div id="orientation-warning" role="status"><div>Turn your device sideways to play</div><a href="../index.html">Return to Game Menu</a></div>
-
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.90.0/phaser.min.js"></script>
-<script>
+</head>
+<body data-screen="load" data-mode="wide">
+<canvas id="world" aria-label="Recycling yard"></canvas>
+<main id="title" hidden></main>
+<div id="levels" hidden></div>
+<div id="game" hidden>
+  <div id="top"><div id="chips"></div><div id="info"><div id="clock"></div><div id="score"></div></div><button id="pause" data-do="pause"></button></div>
+  <p id="hint" role="status" aria-live="polite"></p><div id="wheel"></div><div id="float"></div>
+  <div id="pad"><div id="lift"><button id="up"></button><button id="down"></button></div><button id="act"></button><div id="drive"><button id="rev"></button><button id="gas"></button></div></div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="modal" hidden></div>
+<div id="load"><h1>Waste Fork</h1><div><i></i></div><p></p></div>
+<noscript>This game needs JavaScript.</noscript>
+<script id="sim">
 'use strict';
-const $=id=>document.getElementById(id);
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const deltaAngle=(destination,origin)=>((destination-origin+180)%360+360)%360-180;
-function reward(distance,streak){
- const accuracy=Math.max(0,1-distance/58);
- return {accuracy,points:100+Math.round(170*accuracy)+Math.min(150,Math.max(0,streak-1)*30)};
-}
-function rating(mean,speed){
- const overall=.72*mean+.28*speed;
- return overall>=.91&&mean>=.86?'S':overall>=.78?'A':overall>=.64?'B':overall>=.49?'C':'D';
-}
-function spawnPositions(level,quantity){
- const odd=level%2,truck=odd?{x:105,y:116}:{x:695,y:493};
- const bay=odd?{x:600,y:385}:{x:72,y:125};
- const originals=[[100,300],[250,500],[400,150],[550,300],[150,160],[320,395]];
- const alternatives=[[600,145],[405,305],[245,505],[100,400],[700,295],[525,490]];
- const candidates=[...(odd?originals:alternatives)];
- for(const y of [150,285,410,505])for(const x of [110,250,400,540,690])candidates.push([x,y]);
- const positions=[];
- for(const [x,y] of candidates){
-  if(x>=bay.x-42.5&&x<bay.x+192.5&&y>=bay.y-42.5&&y<bay.y+192.5)continue;
-  if(Math.hypot(x-truck.x,y-truck.y)<120||positions.some(p=>Math.hypot(x-p.x,y-p.y)<100))continue;
-  positions.push({x,y});
- }
- if(positions.length<quantity)throw Error('Not enough pallet spawn locations');
- return positions.slice(0,quantity);
-}
-if(!window.Phaser)$('status').textContent='Could not load Phaser. Check your connection and reload.';
-else launch();
-function launch(){
- class Fork extends Phaser.Scene{
-  preload(){
-   this.load.image('floor','../assets/wasteFork/floor.png');
-   this.load.image('fork','../assets/wasteFork/forklift_whole.png');
-   this.load.image('pallet','../assets/wasteFork/palette.png');
-  }
-  create(){
-   $('status').hidden=true;this.fallbacks();
-   if(this.textures.exists('floor'))this.add.image(400,300,'floor').setDisplaySize(800,600);
-   else{
-    this.add.rectangle(400,300,800,600,0x696e6b);
-    const lines=this.add.graphics().lineStyle(1,0x707673);
-    for(let y=115;y<600;y+=60)lines.lineBetween(0,y,800,y);
-   }
-   this.bay=this.add.graphics().setDepth(0);
-   this.fork=this.add.image(105,116,'fork').setDisplaySize(240,86).setDepth(30);
-   this.add.rectangle(450,50,678,82,0x1b2a30).setStrokeStyle(2,0x60aa89).setDepth(50);
-   this.hud=this.add.text(450,33,'',{fontFamily:'system-ui',fontSize:23,color:'#faf9ef'}).setOrigin(.5).setDepth(51);
-   this.message=this.add.text(450,73,'',{fontFamily:'system-ui',fontSize:15,color:'#ffcb66'}).setOrigin(.5).setDepth(51);
-   this.level=1;this.totalScore=0;this.pallets=[];this.stackBases=[];
-   this.input.addPointer(2);
-   this.input.on('pointerdown',p=>{if(this.state==='playing'&&this.pointer===null&&p.button<=0&&p.y>94)this.pointer=p;});
-   const release=p=>{if(this.pointer===p)this.pointer=null;};
-   this.input.on('pointerup',release);this.input.on('pointerupoutside',release);
-   const cancel=()=>{this.pointer=null;};
-   window.addEventListener('blur',cancel);document.addEventListener('visibilitychange',cancel);
-   this.game.canvas.addEventListener('touchcancel',cancel);this.scale.on('resize',cancel);
-   this.keys=this.input.keyboard.addKeys('W,A,S,D,LEFT,RIGHT,DOWN');
-   this.input.keyboard.on('keydown',event=>{
-    if(event.repeat)return;
-    if(this.state==='results'){
-     if(['Enter','Space'].includes(event.code)){this.level++;this.startLevel();}
-     else if(event.code==='KeyR')this.startLevel();
-    }else if(['Space','ArrowUp'].includes(event.code)){if(this.carried)this.drop();else this.pickup();}
-    else if(event.code==='KeyR')this.startLevel();
-   });
-   // DOM controls do not dispatch driving input to the Phaser canvas.
-   $('drop').onclick=()=>this.drop();
-   $('next').onclick=()=>{this.level++;this.startLevel();};
-   $('replay').onclick=()=>this.startLevel();
-   this.startLevel();
-  }
-  fallbacks(){
-   const texture=(name,w,h,paint)=>{
-    if(this.textures.exists(name))return;
-    const t=this.textures.createCanvas(name,w,h);paint(t.context);t.refresh();
-   };
-   texture('fork',240,86,c=>{
-    c.fillStyle='#22262a';for(const x of [32,142])for(const y of [11,65])c.fillRect(x,y,34,14);
-    c.fillStyle='#eeab3d';c.fillRect(26,20,158,48);c.fillStyle='#42626f';c.fillRect(105,27,64,34);
-    c.strokeStyle='#cdd9d1';c.lineWidth=5;for(const y of [29,56]){c.beginPath();c.moveTo(175,y);c.lineTo(237,y);c.stroke();}
-   });
-   texture('pallet',96,96,c=>{
-    c.fillStyle='#80542d';c.fillRect(6,12,84,70);c.fillStyle='#c18f56';for(const x of [16,39,62])c.fillRect(x,10,17,74);
-    c.fillStyle='#5f4127';for(const y of [26,64])c.fillRect(12,y,76,3);
-   });
-  }
-  startLevel(){
-   for(const p of this.pallets)p.sprite.destroy();
-   this.stackBases.forEach(s=>s.destroy());this.stackBases=[];
-   const odd=this.level%2;
-   this.target=odd?{x:675,y:460}:{x:147,y:200};
-   this.x=odd?105:695;this.y=odd?116:493;this.angle=odd?0:180;
-   this.quantity=Math.min(10,6+this.level-1);this.par=this.quantity*9+8;
-   Object.assign(this,{state:'playing',pointer:null,carried:null,elapsed:0,placed:0,alignment:0,levelScore:0,streak:0});
-   this.pallets=spawnPositions(this.level,this.quantity).map(p=>({
-    ...p,state:'loose',sprite:this.add.image(p.x,p.y,'pallet').setDisplaySize(96,96).setDepth(2+p.y/1000)
-   }));
-   const t=this.target;
-   this.bay.clear().fillStyle(0x37be70,.26).fillRect(t.x-75,t.y-75,150,150)
-    .lineStyle(4,0x2dea72).strokeRect(t.x-75,t.y-75,150,150)
-    .lineStyle(2,0x5aeb92).lineBetween(t.x-18,t.y,t.x+18,t.y).lineBetween(t.x,t.y-18,t.x,t.y+18);
-   $('results').hidden=true;$('drop').hidden=true;
-   this.note('Hold to drive • Touch behind to reverse • Drop manually',6);
-   this.drawState();
-  }
-  note(text,seconds=1.75){this.message.setText(text);this.messageTime=seconds;}
-  tip(){const rad=this.angle*Math.PI/180;return {x:this.x+Math.cos(rad)*114,y:this.y-Math.sin(rad)*114};}
-  pickup(){
-   if(this.carried||this.state!=='playing')return;
-   const tip=this.tip(),loose=this.pallets.filter(p=>p.state==='loose');
-   loose.sort((a,b)=>Math.hypot(a.x-tip.x,a.y-tip.y)-Math.hypot(b.x-tip.x,b.y-tip.y));
-   const p=loose[0];if(!p||Math.hypot(p.x-tip.x,p.y-tip.y)>57)return;
-   p.state='carried';this.carried=p;p.sprite.setDisplaySize(108,108).setDepth(31);
-   this.note('Pallet on forks • Tap Drop pallet inside the bay');$('drop').hidden=false;
-  }
-  drop(){
-   if(!this.carried||this.state!=='playing')return;
-   const tip=this.tip(),d=Math.hypot(tip.x-this.target.x,tip.y-this.target.y);
-   if(d>58){this.note('Move the fork tips into the green bay');return;}
-   const p=this.carried;this.carried=null;p.state='stacked';
-   this.streak=d<=15?this.streak+1:0;
-   const result=reward(d,this.streak);this.alignment+=result.accuracy;this.levelScore+=result.points;
-   const x=this.target.x+clamp((tip.x-this.target.x)*.32,-14,14);
-   const y=this.target.y+clamp((tip.y-this.target.y)*.28,-11,11)-this.placed*12;
-   const depth=5+this.placed*2;
-   const underside=this.add.rectangle(x,y+5,86,90,0x5c462f).setDepth(depth);
-   this.stackBases.push(underside);
-   p.sprite.setPosition(x,y).setDisplaySize(96,96).setAngle(-this.angle).setDepth(depth+1);
-   this.placed++;$('drop').hidden=true;
-   this.note('+'+result.points+' • Alignment '+Math.round(result.accuracy*100)+'%');
-   if(this.placed===this.quantity)this.finish();
-   this.drawState();
-  }
-  finish(){
-   this.state='results';this.pointer=null;
-   const mean=this.alignment/this.quantity,speed=clamp(this.par/Math.max(1,this.elapsed),0,1);
-   const tier=rating(mean,speed),bonus=Math.round(600*speed);
-   this.levelScore+=bonus;this.totalScore+=this.levelScore;
-   $('title').textContent='LEVEL '+this.level+' COMPLETE';$('tier').textContent=tier;
-   $('details').textContent='Pallets stacked: '+this.placed+'\nAlignment: '+Math.round(mean*100)+'%\nTime: '+this.elapsed.toFixed(1)+'s / Target: '+this.par+'s\nTime bonus: +'+bonus;
-   $('score').textContent='LEVEL SCORE '+this.levelScore;$('results').hidden=false;
-  }
-  move(dt){
-   const turn=Number(this.keys.A.isDown||this.keys.LEFT.isDown)-Number(this.keys.D.isDown||this.keys.RIGHT.isDown);
-   const throttle=Number(this.keys.W.isDown)-Number(this.keys.S.isDown||this.keys.DOWN.isDown);
-   if(turn)this.angle=(this.angle+turn*145*dt+360)%360;
-   if(throttle){
-    const rad=this.angle*Math.PI/180;this.x+=Math.cos(rad)*205*dt*throttle;this.y-=Math.sin(rad)*205*dt*throttle;
-   }else if(this.pointer){
-    const dx=this.pointer.x-this.x,dy=this.pointer.y-this.y,d=Math.hypot(dx,dy);
-    if(d>1){
-     const heading=(Math.atan2(-dy,dx)*180/Math.PI+360)%360;
-     const reverse=Math.abs(deltaAngle(heading,this.angle))>=160;
-     const desired=reverse?(heading+180)%360:heading;
-     this.angle=(this.angle+clamp(deltaAngle(desired,this.angle),-420*dt,420*dt)+360)%360;
-     const stop=reverse?36:this.carried?114:10;
-     if(d>stop){
-      const step=Math.min(d-stop,(reverse?170:225)*dt)*(reverse?-1:1),rad=this.angle*Math.PI/180;
-      this.x+=Math.cos(rad)*step;this.y-=Math.sin(rad)*step;
-     }
+/* ==================== 1. HELPERS ==================== */
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, k) => a + (b - a) * k;
+const wrap = a => { a = (a + Math.PI) % (Math.PI * 2); return a < 0 ? a + Math.PI : a - Math.PI; };
+function makeRng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+/* ==================== 2. LEVELS ====================
+   Unit: metre. x to the right, z towards the viewer. Angle 0 looks towards +z, PI/2 towards +x.
+   Kinds: 0 paper, 1 glass, 2 plastic, 3 metal, 4 organic, 5 electric.
+   s half size of the yard, st start [x, z, angle], it bales [kind, x, z, stacked], zo zones [kind, x, z, number],
+   co containers [x, z, turned, colour], ba barriers [x, z, length, turned], mud [x, z, radius], hog and sw paths,
+   tr trucks {x, z, a, list of orders}, be belts {x, z, a, list}. par = target time in seconds. */
+const H = Math.PI / 2;
+const LEVELS = [
+  {n: ['Erster Tag', 'First day'], s: [9, 6], st: [-7, 2, H], it: [[0, -2.5, 2], [0, -1, -2.5], [0, 2, 0.5]], zo: [[0, 6.5, 2.5, 1], [0, 6.5, -2, 2]], par: 50},
+  {n: ['Richtig trennen', 'Sort it out'], s: [11, 7], st: [-9, 0, H], it: [[0, -5, -4], [2, -4.5, 3.5], [0, 0, 3.5], [2, 0, -4], [0, 2.5, 0], [2, -3, 0]], zo: [[0, 8.5, -3.5, 3], [2, 8.5, 3.5, 3]], par: 75},
+  {n: ['Ab in den Laster', 'Load the truck'], s: [11, 8], st: [-9, 4, H], it: [[3, -6, -2], [3, -3, 2, 2], [3, -7, 7], [3, 0, 6], [3, 1, 2]], tr: [{x: 6, z: -2, a: H, list: [{3: 6}]}], par: 85},
+  {n: ['Um die Ecke', 'Around the corner'], s: [12, 8], st: [-10, 6, H], co: [[-5, 3, 0, 0], [-5, -5, 0, 1], [1, 0, 0, 2], [6, -5, 0, 0]], it: [[1, -8, -6], [4, -8, -2.5], [1, -2, 6], [4, -2, -6, 2], [1, 3.8, -6.5]], zo: [[1, 10, -3, 3], [4, 10, 4, 3]], par: 100},
+  {n: ['Achtung, Igel!', 'Mind the hedgehogs'], s: [12, 8], st: [-10, 0, H], ba: [[-2, 0, 5, 1], [4, 3, 4, 0]], hog: [[[-5, -6.5], [-5, 6.5]], [[1.5, 6.5], [1.5, -6.5]], [[7, -6], [7, 6]]], it: [[4, -8, -6, 2], [4, -8, 6], [0, -8, 3], [0, 4, 6], [0, 4, -5]], zo: [[4, 10, -4, 3], [0, 10, 4, 3]], par: 100},
+  {n: ['Nur nicht rütteln', 'Handle with care'], s: [13, 8], st: [-11, -5, H], co: [[0, -3, 1, 1], [0, 5, 1, 3]], mud: [[-4, 1, 1.9], [5, 1, 1.9], [5, -6, 1.6]], it: [[1, -8, 2, 2], [1, -8, 5.5, 2], [1, -3, -6], [5, -3, 5.5], [5, 3, 6]], zo: [[1, 11, -5, 3], [1, 11, -1.5, 2], [5, 11, 4, 2]], par: 130},
+  {n: ['Das Fließband', 'The conveyor'], s: [12, 8], st: [-3, 3, -H], be: [{x: -7.5, z: -3, a: H, list: [0, 3, 0, 2, 3, 2, 0, 3]}], ba: [[1, 0, 4, 1]], zo: [[0, 9.5, -5, 3], [3, 9.5, 0, 3], [2, 9.5, 5, 2]], par: 135},
+  {n: ['Die Kehrmaschine', 'The sweeper'], s: [13, 9], st: [-11, 7, H], co: [[-4, 0, 0, 2], [4, 0, 0, 0]], sw: [[[-8.6, -4.2], [8.6, -4.2], [8.6, 4.2], [-8.6, 4.2]]], it: [[2, -4, -7.5, 2], [5, 0, -7.5], [5, 4, -7.5], [2, 4, 7.5], [3, -4, 7.5, 2], [3, 0, 7.5]], zo: [[2, 11.3, -6, 3], [5, -11.3, -5, 2], [3, 11.3, 6.5, 3]], par: 125},
+  {n: ['Zwei Laster', 'Two trucks'], s: [14, 9], st: [0, 0, H], tr: [{x: 8, z: -5, a: H, list: [{0: 3}, {3: 3}]}, {x: -8, z: -5, a: -H, list: [{4: 4}]}], it: [[0, -6, 2], [0, -10, 5], [3, -4, 7, 2], [4, 2, 7, 2], [4, 10, 3], [0, 7, 6], [3, 12, 7], [4, 4, 3]], par: 215},
+  {n: ['Enge Gasse', 'Narrow lanes'], s: [14, 9], st: [-12, 0, H], co: [[-7, -5.5, 1, 0], [-7, 5.5, 1, 1], [0, 2.5, 1, 2], [0, 7.6, 1, 2], [0, -7, 1, 3], [6, -4, 1, 0], [6, 6, 1, 1]], hog: [[[3, -7.5], [3, 7.5]]], it: [[5, -3.5, 7, 2], [1, -3.5, -7, 2], [1, -3.5, -3.5], [2, -10, 7], [2, -10, -7], [2, 8.8, -7.5]], zo: [[5, 12, -6, 2], [1, 12, 0, 3], [2, 12, 6, 3]], par: 150},
+  {n: ['Nachtschicht', 'Night shift'], s: [13, 9], st: [0, 6, Math.PI], night: 0.6, be: [{x: -8.5, z: -4, a: H, list: [1, 5, 1, 4, 5]}, {x: 8.5, z: -4, a: -H, list: [4, 1, 5, 4]}], co: [[0, -1, 1, 2]], hog: [[[-4, 7.5], [4, 7.5]]], zo: [[1, -10, 6, 3], [4, 0, -6.5, 3], [5, 10, 6, 3]], par: 125},
+  {n: ['Der große Putz', 'The big clean-up'], s: [15, 10], st: [0, 8, Math.PI], be: [{x: -10.5, z: 0, a: H, list: [2, 0, 2, 0]}], tr: [{x: 8, z: -6, a: H, list: [{2: 3, 0: 2}, {3: 4}]}], co: [[-4, 3.5, 0, 0], [4, 3, 0, 1]], mud: [[0, 0, 2]], hog: [[[-7, 8], [-7, -8]]], it: [[3, -10, 8, 2], [3, 4, 8, 2], [2, -3, -8], [1, -10, -7, 2], [1, 12, 8], [4, 12, 1], [4, -13, 5]], zo: [[1, 1, -8.3, 3], [4, -2, 8.3, 2]], par: 235}
+];
+// Free shift: 180 seconds, two belts without end. Full stacks are collected.
+const SHIFT = {n: ['Freie Schicht', 'Free shift'], s: [13, 8], st: [0, 3, Math.PI], shift: 180, be: [{x: -5, z: -4.5, a: 0, list: null}, {x: 5, z: -4.5, a: 0, list: null}], ba: [[0, -4.5, 3, 1]], hog: [[[-12, 0.5], [12, 0.5]]], zo: [[0, -11, 6, 3], [1, -5.5, 6, 3], [2, 0, 6.5, 3], [3, 5.5, 6, 3], [4, 11, 6, 3]]};
+
+/* ==================== 3. SIMULATION (no DOM) ==================== */
+const U = 1;                                       // height of a bale with its pallet
+const REACH = 1;                                   // distance from the front axle to the centre of the load
+const BED = 0.95;                                  // height of the truck bed
+const Sim = {
+  make(def, opt) {
+    const f = {x: def.st[0], z: def.st[1], a: def.st[2], v: 0, w: 0, steer: 0, h: 0, ht: 0, load: null, sx: 0, vx: 0, sz: 0, vz: 0, rev: false, back: 0, put: null, hold: 0};
+    const g = {def, opt: Object.assign({control: 'easy', fork: 'auto'}, opt), f, t: 0, items: [], zones: [], boxes: [], trucks: [], belts: [], hogs: [], sweeps: [], mud: def.mud || [], ev: [], score: 0, done: 0, acc: 0, streak: 0, falls: 0, bumps: 0, scares: 0, over: false, rng: makeRng((opt && opt.seed) || 5), id: 0, gone: []};
+    const [hx, hz] = def.s; g.hx = hx; g.hz = hz;
+    for (const [x, z, t, c] of def.co || []) g.boxes.push({x, z, w: t ? 1.8 : 4.2, d: t ? 4.2 : 1.8, h: 2, type: 'container', t, c});
+    for (const [x, z, l, t] of def.ba || []) g.boxes.push({x, z, w: t ? 0.5 : l, d: t ? l : 0.5, h: 0.8, type: 'barrier', t});
+    for (const [k, x, z, n] of def.it || []) for (let i = 0; i < (n || 1); i++) this.item(g, k, x, z, i * U, ((x * 7 + z * 13) % 1) * 0.3 - 0.15);
+    for (const [k, x, z, n] of def.zo || []) g.zones.push({k, x, z, n, list: []});
+    for (const b of def.be || []) { const s = Math.sin(b.a), c = Math.cos(b.a); g.belts.push({x: b.x, z: b.z, a: b.a, list: b.list ? b.list.slice() : null, cur: null, wait: 0.5}); g.boxes.push({x: b.x - s * 2.5, z: b.z - c * 2.5, w: Math.abs(s) > 0.5 ? 3.6 : 1.5, d: Math.abs(s) > 0.5 ? 1.5 : 3.6, h: 1.3, type: 'belt', a: b.a}); }
+    for (const t of def.tr || []) { const q = {home: [t.x, t.z], x: t.x, z: t.z, a: t.a, list: t.list.map(o => Object.assign({}, o)), off: 0, mode: 'in', slots: [], order: null}; g.trucks.push(q); this.nextTruck(g, q); q.off = 0; q.mode = 'stay'; }
+    for (const p of def.hog || []) g.hogs.push({p, i: 1, x: p[0][0], z: p[0][1], a: 0, curl: 0, cool: 0});
+    for (const p of def.sw || []) g.sweeps.push({p, i: 1, x: p[0][0], z: p[0][1], a: Math.atan2(p[1][0] - p[0][0], p[1][1] - p[0][1]), v: 0});
+    g.total = g.zones.reduce((a, z) => a + z.n, 0) + (def.tr || []).reduce((a, t) => a + t.list.reduce((b, o) => b + Object.values(o).reduce((x, y) => x + y, 0), 0), 0);
+    return g;
+  },
+  item(g, k, x, z, y, a) { const it = {id: ++g.id, k, x, z, y: y || 0, a: a || 0, done: false, carried: false, free: 0, slide: 0, tilt: 0}; g.items.push(it); return it; },
+  // Truck: the bed is 4.2 m long with 3 x 2 places. Its driving direction is a.
+  place(t, i) { const u = (Math.floor(i / 2) - 1) * 1.32 - 0.95, v = (i % 2 ? 0.63 : -0.63), s = Math.sin(t.a), c = Math.cos(t.a), o = t.off; return [t.x + s * (u + o) + c * v, t.z + c * (u + o) - s * v]; },
+  nextTruck(g, t) { t.order = t.list.shift() || null; t.need = t.order ? Object.assign({}, t.order) : {}; t.slots = [null, null, null, null, null, null]; },
+  truckBoxes(t) { if (t.mode === 'gone') return []; const s = Math.sin(t.a), c = Math.cos(t.a), along = Math.abs(s) > 0.5, B = (u, l, w, h) => ({x: t.x + s * (u + t.off), z: t.z + c * (u + t.off), w: along ? l : w, d: along ? w : l, h}); return [B(-0.95, 4.2, 2.5, BED), B(2.25, 1.9, 2.3, 2.3)]; },
+  tip(f) { return [f.x + Math.sin(f.a) * REACH, f.z + Math.cos(f.a) * REACH]; },
+  top(g, it) { return !g.items.some(o => o !== it && !o.carried && o.y > it.y + 0.5 && Math.hypot(o.x - it.x, o.z - it.z) < 0.7); },
+  needs(g, k) { return g.zones.some(z => z.k === k && z.list.length < z.n) || g.trucks.some(t => t.need[k] > 0) || g.trucks.some(t => t.list.some(o => o[k])); },
+  // Pushes a circle out of a rectangle. Returns [nx, nz, depth] or null.
+  hit(x, z, r, b) {
+    const s = Math.sin(b.a || 0), c = Math.cos(b.a || 0), rx = b.turn ? (x - b.x) * c - (z - b.z) * s : x - b.x, rz = b.turn ? (x - b.x) * s + (z - b.z) * c : z - b.z, px = clamp(rx, -b.w / 2, b.w / 2), pz = clamp(rz, -b.d / 2, b.d / 2); let nx = rx - px, nz = rz - pz, d = Math.hypot(nx, nz), dep;
+    if (d >= r) return null; if (d < 1e-6) { const ex = b.w / 2 - Math.abs(rx), ez = b.d / 2 - Math.abs(rz); if (ex < ez) { nx = rx < 0 ? -1 : 1; nz = 0; dep = ex + r; } else { nx = 0; nz = rz < 0 ? -1 : 1; dep = ez + r; } } else { nx /= d; nz /= d; dep = r - d; }
+    return b.turn ? [nx * c + nz * s, -nx * s + nz * c, dep] : [nx, nz, dep];
+  },
+  // Place where the load would go now: a zone, a truck place or the ground.
+  support(g) {
+    const f = g.f, k = f.load.k, [x, z] = this.tip(f); let best = null;
+    for (const q of g.zones) { const T = q.list[q.list.length - 1] || q, d = Math.hypot(T.x - x, T.z - z); if (d < 1.15 && (!best || d < best.d)) best = {type: 'zone', q, d, x: T.x, z: T.z, y: q.list.length * U, ok: q.k === k && q.list.length < q.n, why: q.k !== k ? 'wrong' : 'full'}; }
+    for (const t of g.trucks) if (t.mode === 'stay') t.slots.forEach((s, i) => { if (s) return; const [px, pz] = this.place(t, i), d = Math.hypot(px - x, pz - z); if (d < 1 && (!best || d < best.d)) best = {type: 'truck', q: t, i, d, x: px, z: pz, y: BED, ok: t.need[k] > 0, why: 'wrong'}; });
+    return best || {type: 'ground', d: 0, x, z, y: 0, ok: true};
+  },
+  free(g, x, z, r, not) { if (Math.abs(x) > g.hx - r || Math.abs(z) > g.hz - r) return false; for (const b of g.boxes) if (this.hit(x, z, r, b)) return false; for (const t of g.trucks) for (const b of this.truckBoxes(t)) if (this.hit(x, z, r, b)) return false; for (const o of g.items) if (o !== not && !o.carried && Math.hypot(o.x - x, o.z - z) < r + 0.5) return false; return true; },
+  say(g, type, data) { g.ev.push(Object.assign({type}, data)); },
+
+  /* ----- One time step ----- */
+  // inp: easy {x, z, m} direction in the yard and strength; wheel {gas, turn}; both {act, lift}.
+  step(g, inp, dt) {
+    if (g.over) return; const f = g.f; g.t += dt; const old = [f.x, f.z, f.a, f.v];
+    this.drive(g, inp, dt); this.fork(g, inp, dt); this.collide(g, dt); const deep = this.wedged(g); if (deep > 0.05 && deep > (f.deep || 0)) { f.x = old[0]; f.z = old[1]; f.a = old[2]; f.v = f.w = 0; } else f.deep = deep; this.sway(g, old, dt); this.pick(g, inp); this.traffic(g, dt); this.belts(g, dt);
+    for (const it of g.items) { if (it.free && Math.hypot(it.x - this.tip(f)[0], it.z - this.tip(f)[1]) > 1.15) it.free = 0; if (it.push) { it.push[2] -= dt * 1.6; if (it.push[2] <= 0) it.push = null; } if (it.slide > 0) it.slide = Math.max(0, it.slide - dt * 0.9); }
+    if (g.def.shift) { if (g.t >= g.def.shift) { g.over = true; this.say(g, 'end'); } } else if (g.done >= g.total) { g.over = true; g.score += Math.max(0, Math.round((g.def.par * 1.5 - g.t) * 5)); this.say(g, 'end'); }
+  },
+  drive(g, inp, dt) {
+    const f = g.f, load = !!f.load, slow = g.mud.some(m => Math.hypot(f.x - m[0], f.z - m[1]) < m[2]) ? 0.5 : 1, max = (load ? 3.4 : 4.7) * slow; let v = 0, w = 0;
+    if (f.put) { f.v *= Math.exp(-dt * 14); f.w = 0; return; }
+    if (g.opt.control === 'wheel') { v = clamp(inp.gas || 0, -1, 1) * (inp.gas < 0 ? 0.7 : 1) * max; w = -(inp.turn || 0) * (load ? 1.7 : 2.1) * clamp(f.v / 1.3, -1, 1); f.steer = lerp(f.steer, (inp.turn || 0) * 0.9, 1 - Math.exp(-dt * 10)); }
+    else {
+      const m = clamp(inp.m || 0, 0, 1); if (m > 0.12) {
+        let to = Math.atan2(inp.x, inp.z); const aim = this.aim(g, to); let d = wrap(to - f.a);
+        // Pulling back reverses first. After 2.2 m the forklift turns around.
+        if (!f.rev && Math.abs(d) > 2.1 && f.back < 2.2 && !inp.fwd) f.rev = true; if (f.rev && (Math.abs(d) < 1.25 || f.back > 2.2)) f.rev = false; if (Math.abs(d) < 1.5) f.back = 0;
+        if (f.rev) d = wrap(d + Math.PI); else if (aim !== null) d = wrap(aim - f.a); const rate = load ? 2.1 : 3; w = clamp(d * 7, -rate, rate); v = m * max * Math.pow(Math.max(0, Math.cos(clamp(d, -H, H))), 1.6) * (f.rev ? -0.72 : 1);
+        // Forks still in or next to a stack: back out straight before turning.
+        const [tx, tz] = this.tip(f), stuck = Math.abs(d) > 0.6 && !f.rev && g.items.some(o => !o.carried && Math.hypot(o.x - tx, o.z - tz) < (load ? 1.3 : 1.15)); if (stuck && (f.jam || 0) < 0.5) { v = -max * 0.6; w = 0; f.jam = Math.abs(f.v) < 0.25 ? (f.jam || 0) + dt : 0; } else if (f.jam >= 0.5) { f.jam += dt; if (f.jam > 1.8) f.jam = 0; } else f.jam = 0;
+      } else { f.rev = false; f.back = 0; f.jam = 0; } f.steer = lerp(f.steer, clamp(-w * 0.35, -0.9, 0.9) * (f.rev ? -1 : 1), 1 - Math.exp(-dt * 10));
     }
-   }
-   this.x=clamp(this.x,36,764);this.y=clamp(this.y,102,563);
-   if(!this.carried&&(this.pointer||throttle))this.pickup();
+    const acc = Math.abs(v) > Math.abs(f.v) && v * f.v >= 0 ? 6.5 : 11; f.v += clamp(v - f.v, -acc * dt, acc * dt); f.w += clamp(w - f.w, -22 * dt, 22 * dt); f.a = wrap(f.a + f.w * dt); f.x += Math.sin(f.a) * f.v * dt; f.z += Math.cos(f.a) * f.v * dt; if (f.v < -0.1) f.back += -f.v * dt; if (Math.abs(f.v) > 0.1) f.moved = true;
+  },
+  // Helps with the last two metres: a small correction towards the bale or the place.
+  aim(g, to) {
+    const f = g.f; let best = null, q = null; const see = (x, z, r) => { const dx = x - f.x, dz = z - f.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz); if (d > r || d < 0.75 || Math.abs(wrap(a - to)) > 0.55 || Math.abs(wrap(a - f.a)) > 0.9) return; if (!best || d < best) { best = d; q = a; } };
+    if (!f.load) { for (const it of g.items) if (!it.done && !it.free && !it.carried) see(it.x, it.z, 2.7); } else { const k = f.load.k; for (const z of g.zones) if (z.k === k && z.list.length < z.n) { const T = z.list[z.list.length - 1] || z; see(T.x, T.z, 2.9); } for (const t of g.trucks) if (t.mode === 'stay' && t.need[k] > 0) t.slots.forEach((s, i) => { if (!s) { const p = this.place(t, i); see(p[0], p[1], 2.3); } }); }
+    return q;
+  },
+  fork(g, inp, dt) {
+    const f = g.f, [x, z] = this.tip(f), into = g.items.find(o => !o.carried && Math.abs(o.y - f.h) < 0.2 && Math.hypot(o.x - x, o.z - z) < 1.25 && this.top(g, o));
+    if (f.put) { f.ht = f.put.y; f.h += clamp(f.ht - f.h, -1.5 * dt, 1.5 * dt); const L = f.load; const k = 1 - Math.exp(-dt * 9), c = f.put; c.dx = lerp(c.dx, 0, k * 0); if (f.h <= f.put.y + 0.002) this.release(g); return; }
+    if (g.opt.fork === 'hand') {
+      const l = inp.lift || 0; f.ht = clamp(f.h + l * 0.12, 0, 2.5); let h = f.h + l * 1.15 * dt; if (l < 0) { if (f.load) { const s = this.support(g); if (h <= s.y + 0.01) { this.drop(g); if (f.put) return; h = Math.max(h, s.y + 0.05); } } else if (into && f.h > into.y - 0.02 && h < into.y) h = into.y; } if (l > 0 && !f.load && into && !this.ready(g, into)) h = Math.min(h, into.y + 0.05); f.h = clamp(h, 0, 2.5); return;
+    }
+    let h = f.load ? 0.22 : 0; const s = Math.sin(f.a), c = Math.cos(f.a), ahead = (px, pz, r) => { const u = (px - f.x) * s + (pz - f.z) * c, v = (px - f.x) * c - (pz - f.z) * s; return u > 0.2 && u < r && Math.abs(v) < 0.9; };
+    if (!f.load) { if (into) h = into.done || into.free ? into.y : into.y; else { let d = 9; for (const o of g.items) if (!o.done && !o.carried && ahead(o.x, o.z, 3) && this.top(g, o)) { const e = Math.hypot(o.x - f.x, o.z - f.z); if (e < d) { d = e; h = o.y; } } } }
+    else { for (const q of g.zones) if (q.k === f.load.k && q.list.length && q.list.length < q.n) { const T = q.list[q.list.length - 1]; if (ahead(T.x, T.z, 3)) h = q.list.length * U + 0.16; } for (const t of g.trucks) if (t.mode === 'stay' && t.need[f.load.k] > 0) t.slots.forEach((e, i) => { const p = this.place(t, i); if ((!e || !t.slots[i ^ 1]) && ahead(p[0], p[1], 2.9)) h = BED + 0.16; }); const S = this.support(g); if (S.type !== 'ground' && S.ok && f.h > S.y) h = S.y + 0.16; }
+    f.ht = h; f.h += clamp(h - f.h, -1.9 * dt, 1.9 * dt);
+  },
+  ready(g, it) { const f = g.f, [x, z] = this.tip(f), q = Math.abs(wrap((f.a - it.a) * 4) / 4), hand = g.opt.fork === 'hand'; return !it.done && !it.carried && !it.free && !it.slide && Math.hypot(it.x - x, it.z - z) < (hand ? 0.36 : 0.42) && Math.abs(f.h - it.y) < (hand ? 0.3 : 0.12) && (!hand || q < 0.42) && this.top(g, it); },
+  pick(g, inp) {
+    const f = g.f; if (f.put) return; if (inp.act && f.load) { this.drop(g); return; } if (f.load) return;
+    for (const it of g.items) if (this.ready(g, it)) { if (g.opt.fork === 'hand') { if (f.h < it.y + 0.06) continue; } else if (f.v < -0.05) continue; f.load = it; it.carried = true; it.from = {dx: 0}; it.ta = wrap((it.a - f.a) * 4) / 4; const [x, z] = this.tip(f), s = Math.sin(f.a), c = Math.cos(f.a); it.ox = (it.x - x) * c - (it.z - z) * s; it.oz = (it.x - x) * s + (it.z - z) * c; for (const b of g.belts) if (b.cur === it) { b.cur = null; b.wait = g.def.shift ? 1.2 : 1.6; } f.sx = f.sz = f.vx = f.vz = 0; this.say(g, 'pick', {it}); return; }
+  },
+  drop(g) {
+    const f = g.f, s = this.support(g), it = f.load; if (!s.ok) { this.say(g, s.why, {k: it.k, zk: s.q.k}); return; }
+    if (s.type === 'ground') { const [x, z] = this.tip(f); if (!this.free(g, x, z, 0.58, it)) { this.say(g, 'nospace'); return; } f.put = {y: 0, s, dx: 0}; return; }
+    if (s.d > 0.62) { this.say(g, 'closer'); return; } if (f.h < s.y + (g.opt.fork === 'hand' ? -0.05 : 0.02)) { if (g.opt.fork === 'hand') this.say(g, 'higher'); return; } f.put = {y: s.y, s, dx: 0};
+  },
+  release(g) {
+    const f = g.f, it = f.load, p = f.put, s = p.s, [x, z] = this.tip(f); f.put = null; f.load = null; it.carried = false; it.free = 1; it.y = p.y; it.a = f.a; it.x = x; it.z = z; it.tilt = 0;
+    if (s.type === 'ground') { this.say(g, 'down', {it}); return; }
+    const err = Math.hypot(s.x - x, s.z - z), ang = Math.abs(wrap(f.a * 4) / 4), acc = clamp(1 - Math.max(0, err - 0.07) / 0.55 - Math.max(0, ang - 0.05) * 0.6, 0, 1); it.done = true; g.done++; g.acc += acc; g.streak = acc >= 0.8 ? g.streak + 1 : 0; const pts = 100 + Math.round(acc * 100) + (g.streak > 1 ? 25 * Math.min(g.streak - 1, 5) : 0); g.score += pts;
+    if (s.type === 'zone') { s.q.list.push(it); if (g.def.shift && s.q.list.length >= s.q.n) { g.gone.push({list: s.q.list, t: 0}); s.q.list = []; g.score += 200; this.say(g, 'full', {x: s.x, z: s.z}); } }
+    else { let i = s.i, P = [s.x, s.z]; if (!s.q.slots[i ^ 1]) { i ^= 1; P = this.place(s.q, i); it.push = [s.x - P[0], s.z - P[1], 1]; }        // rolls to the far side, so one side is enough
+      s.q.slots[i] = it; it.x = P[0]; it.z = P[1]; it.a = Math.abs(wrap(f.a - s.q.a)) > H / 2 && Math.abs(wrap(f.a - s.q.a)) < H * 1.5 ? s.q.a + H : s.q.a; it.truck = s.q; s.q.need[it.k]--; if (Object.values(s.q.need).every(n => n <= 0)) { s.q.mode = 'full'; s.q.wait = 0.9; this.say(g, 'truck'); } }
+    this.say(g, 'done', {it, acc, pts, streak: g.streak, y: p.y});
+  },
+  collide(g, dt) {
+    const f = g.f; let imp = 0; const push = (n, deep) => { f.x += n[0] * n[2]; f.z += n[1] * n[2]; const into = -(Math.sin(f.a) * n[0] + Math.cos(f.a) * n[1]) * f.v; if (into > 0) { imp = Math.max(imp, into); f.v -= Math.sign(f.v) * Math.min(Math.abs(f.v), into * Math.min(1, dt * 22) + (into > 1.7 ? into * 0.8 : 0)); } };
+    const S = []; for (const b of g.boxes) S.push(b); for (const t of g.trucks) if (t.mode !== 'out' || t.off < 3) S.push(...this.truckBoxes(t)); for (const s of g.sweeps) S.push({x: s.x, z: s.z, w: 1.5, d: 2.6, a: s.a, turn: true, h: 1.8}); for (const h of g.hogs) S.push({x: h.x, z: h.z, w: 0.3, d: 0.3, h: 0.3, hog: h});
+    const parts = () => { const s = Math.sin(f.a), c = Math.cos(f.a); return [[f.x - s * 0.2, f.z - c * 0.2, 0.57, 0], [f.x - s * 1.42, f.z - c * 1.42, 0.57, 0], f.load ? [f.x + s * REACH, f.z + c * REACH, 0.56, 1] : [f.x + s * 1.2, f.z + c * 1.2, 0.27, 2]]; };
+    for (let n = 0; n < 2; n++) for (let i = 0; i < 3; i++) {
+      let P = parts()[i]; const lim = P[2]; if (P[0] < -g.hx + lim) push([1, 0, -g.hx + lim - P[0]]); if (P[0] > g.hx - lim) push([-1, 0, P[0] - g.hx + lim]); if (P[1] < -g.hz + lim) push([0, 1, -g.hz + lim - P[1]]); if (P[1] > g.hz - lim) push([0, -1, P[1] - g.hz + lim]);
+      for (const b of S) { P = parts()[i]; if (P[3] && b.h < f.h + 0.03) continue; if (b.hog && P[3] === 2) continue; const q = this.hit(P[0], P[1], P[2], b); if (!q) continue; if (b.hog) { if (Math.abs(f.v) > 0.3 && b.hog.cool <= 0) { b.hog.cool = 4; b.hog.curl = 2.5; g.scares++; g.score = Math.max(0, g.score - 50); this.say(g, 'hog', {x: b.x, z: b.z}); } b.hog.curl = Math.max(b.hog.curl, 1.2); const nx = b.x - q[0] * q[2], nz = b.z - q[1] * q[2]; if (this.free(g, nx, nz, 0.2)) { b.hog.x = b.x = nx; b.hog.z = b.z = nz; b.hog.roll = (b.hog.roll || 0) + q[2] * 4; f.v *= Math.exp(-dt * 4); } else push(q); continue; } push(q); }
+      for (const o of g.items) {
+        if (o.carried) continue; P = parts()[i]; if (P[3] === 1 && o.y + U < f.h + 0.03) continue; if (P[3] === 2) { if (o.y > f.h + 0.13 || o.y + U < f.h + 0.03 || (Math.abs(o.y - f.h) < 0.14 && this.top(g, o))) continue; } if (P[3] === 0 && o.y > 0.1 && !o.truck) continue; if (o.truck) { if (P[3] === 0) continue; }
+        const q = this.hit(P[0], P[1], P[2], {x: o.x, z: o.z, w: 1.1, d: 1.1, a: o.a, turn: true}); if (!q) continue; if (o.truck && P[3] === 1 && o.truck.mode === 'stay') { const t = o.truck, k = t.slots.indexOf(o); if (!t.slots[k ^ 1] && !o.push) { const c = this.place(t, k ^ 1); t.slots[k ^ 1] = o; t.slots[k] = null; o.push = [o.x - c[0], o.z - c[1], 1]; o.x = c[0]; o.z = c[1]; continue; } } const lone = !o.done && !o.slide && o.y < 0.1 && this.top(g, o) && !g.belts.some(b => b.cur === o);
+        if (lone) { const nx = o.x - q[0] * q[2], nz = o.z - q[1] * q[2]; if (this.free(g, nx, nz, 0.56, o)) { o.x = nx; o.z = nz; f.v *= Math.exp(-dt * 3); continue; } } push(q);
+      }
+    }
+    f.hold = Math.max(0, f.hold - dt); if (imp > 1.7 && !f.hold) { f.hold = 0.6; g.bumps++; f.vz += imp * 4; f.vx += imp * 1.2 * (f.w < 0 ? -1 : 1); this.say(g, 'bump', {imp}); }
+  },
+  // How deep the body is inside a wall. Used to undo a turn that does not fit into a narrow corner.
+  wedged(g) { const f = g.f, s = Math.sin(f.a), c = Math.cos(f.a); let d = 0; for (const u of [0.2, 1.42]) { const x = f.x - s * u, z = f.z - c * u; d = Math.max(d, Math.abs(x) - g.hx + 0.57, Math.abs(z) - g.hz + 0.57); for (const b of g.boxes) { const q = this.hit(x, z, 0.57, b); if (q) d = Math.max(d, q[2]); } for (const t of g.trucks) if (t.mode === 'stay') for (const b of this.truckBoxes(t)) { const q = this.hit(x, z, 0.57, b); if (q) d = Math.max(d, q[2]); } } return d; },
+  sway(g, old, dt) {
+    const f = g.f, it = f.load; if (!it) { f.sx = lerp(f.sx, 0, 0.2); f.sz = lerp(f.sz, 0, 0.2); return; } if (f.put) { f.sx *= 0.85; f.sz *= 0.85; } const k = 1 - Math.exp(-dt * 9); it.ox = lerp(it.ox, 0, k); it.oz = lerp(it.oz, 0, k); it.ta = lerp(it.ta, 0, k);
+    const lat = f.v * f.w, lon = -(f.v - old[3]) / dt, e = (1 + f.h * 0.55) * (it.k === 1 ? 1.25 : 1) * (g.opt.control === 'easy' ? 0.95 : 1.02); f.vx += (-60 * f.sx - 6.5 * f.vx - lat * 5.9 * e) * dt; f.vz += (-60 * f.sz - 6.5 * f.vz + clamp(lon, -9, 9) * 2.4 * e) * dt; f.sx += f.vx * dt; f.sz += f.vz * dt; const [x, z] = this.tip(f); it.x = x; it.z = z; it.y = f.h; it.a = f.a;
+    if (Math.hypot(f.sx, f.sz * 0.7) > 1 && !f.put) { const s = Math.sin(f.a), c = Math.cos(f.a), side = f.sx > 0 ? 1 : -1; let P = null; for (const [u, v] of [[0.9, 1.25 * side], [0.4, 1.4 * side], [1.4, 1 * side], [0.9, -1.25 * side], [2.1, 0], [0, 1.5 * side], [0, -1.5 * side], [-2.8, 0]]) { const px = f.x + s * u + c * v, pz = f.z + c * u - s * v; if (this.free(g, px, pz, 0.58, it)) { P = [px, pz]; break; } } if (!P) { f.sx *= 0.8; f.vx = 0; return; } f.load = null; it.carried = false; it.x = P[0]; it.z = P[1]; it.y = 0; it.a = f.a + 0.4 * side; it.free = 1; it.tilt = 1; it.from = {x, z, y: f.h}; g.falls++; g.streak = 0; g.score = Math.max(0, g.score - 50); f.sx = f.sz = f.vx = f.vz = 0; this.say(g, 'fall', {it}); }
+  },
+  traffic(g, dt) {
+    const f = g.f;
+    for (const h of g.hogs) { h.cool = Math.max(0, h.cool - dt); if (Math.hypot(h.x - f.x, h.z - f.z) < 1.9 && Math.abs(f.v) > 1) h.curl = Math.max(h.curl, 0.7); if (h.curl > 0) { h.curl -= dt; continue; } const p = h.p[h.i], dx = p[0] - h.x, dz = p[1] - h.z, d = Math.hypot(dx, dz); if (d < 0.1) { h.i = (h.i + 1) % h.p.length; continue; } const a = Math.atan2(dx, dz); h.a += clamp(wrap(a - h.a), -4 * dt, 4 * dt); const nx = h.x + dx / d * 0.75 * dt, nz = h.z + dz / d * 0.75 * dt; if (g.items.some(o => !o.carried && o.y < 0.1 && Math.hypot(o.x - nx, o.z - nz) < 0.85)) { h.i = (h.i + 1) % h.p.length; continue; } h.x = nx; h.z = nz; h.walk = (h.walk || 0) + dt; }
+    for (const s of g.sweeps) { const p = s.p[s.i], dx = p[0] - s.x, dz = p[1] - s.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz), sn = Math.sin(s.a), cs = Math.cos(s.a), near = (x, z, r) => { const u = (x - s.x) * sn + (z - s.z) * cs, v = (x - s.x) * cs - (z - s.z) * sn; return u > 0 && u < r && Math.abs(v) < 1.5; }; const stop = near(f.x, f.z, 3.4) || near(f.x - Math.sin(f.a) * 1.4, f.z - Math.cos(f.a) * 1.4, 3.4) || near(...this.tip(f), 3.2) || g.items.some(o => !o.carried && o.y < 0.1 && near(o.x, o.z, 2)); s.v += clamp((stop ? 0 : 1.5) - s.v, -6 * dt, 2 * dt); s.stop = stop; s.wait = stop ? (s.wait || 0) + dt : 0; const n = s.p.length, dir = s.dir || 1; if (s.wait > 2) { s.wait = -2; s.dir = -dir; s.i = (s.i - dir + n) % n; this.say(g, 'honk', {x: s.x, z: s.z}); s.away = 1.5; } if (s.away > 0) s.away -= dt; if (d < 0.15) { s.i = (s.i + dir + n) % n; continue; } const e = wrap(a - s.a); if (Math.abs(e) > 0.05) { if (!stop || s.away > 0) s.a = wrap(s.a + clamp(e, -1.3 * dt, 1.3 * dt)); } else { s.a = a; s.x += dx / d * Math.min(d, s.v * dt); s.z += dz / d * Math.min(d, s.v * dt); } }
+    for (const t of g.trucks) {
+      if (t.mode === 'full') { t.wait -= dt; if (t.wait <= 0) { t.mode = 'out'; t.sp = 0; } } else if (t.mode === 'out') { t.sp = Math.min(9, t.sp + dt * 3); t.off += t.sp * dt; if (t.off > 26) { for (const it of t.slots) if (it) g.items.splice(g.items.indexOf(it), 1); if (t.list.length) { this.nextTruck(g, t); t.off = 26; t.mode = 'wait'; } else { t.mode = 'gone'; t.slots = []; t.need = {}; } } }
+      else if (t.mode === 'wait') { const s = Math.sin(t.a), c = Math.cos(t.a), side = (x, z) => Math.abs((x - t.x) * c - (z - t.z) * s), v = Math.min(side(f.x, f.z), side(f.x - Math.sin(f.a) * 1.45, f.z - Math.cos(f.a) * 1.45), side(...this.tip(f))), near = g.items.some(o => !o.carried && !o.truck && Math.abs((o.x - t.x) * c - (o.z - t.z) * s) < 2 && Math.abs((o.x - t.x) * s + (o.z - t.z) * c) < 4); t.ask = (t.ask || 0) - dt; if (!(v > 2 && !near) && t.ask <= 0) { t.ask = 6; this.say(g, 'way'); } if (v > 2 && !near) { t.mode = 'in'; this.say(g, 'arrive'); } } else if (t.mode === 'in') { const k = Math.min(6, 0.4 + t.off * 0.9); t.off = Math.max(0, t.off - k * dt); if (t.off < 0.01) { t.off = 0; t.mode = 'stay'; } }
+      if (t.mode !== 'stay') t.slots.forEach((it, i) => { if (it) { const p = this.place(t, i); it.x = p[0]; it.z = p[1]; } });
+    }
+    for (const q of g.gone) { q.t += dt; q.list.forEach((it, i) => { it.y = i * U + q.t * q.t * 4; }); if (q.t > 1.6) { for (const it of q.list) g.items.splice(g.items.indexOf(it), 1); q.end = true; } } g.gone = g.gone.filter(q => !q.end);
+  },
+  belts(g, dt) {
+    for (const b of g.belts) { if (b.cur) continue; b.wait -= dt; if (b.wait > 0 || (b.list && !b.list.length)) continue; if (!this.free(g, b.x, b.z, 0.6)) { b.wait = 0.3; continue; } if (Math.hypot(g.f.x - b.x, g.f.z - b.z) < 1.3) { b.wait = 0.3; continue; }
+      const kinds = g.zones.map(z => z.k), k = b.list ? b.list.shift() : kinds[Math.floor(g.rng() * kinds.length)]; b.cur = this.item(g, k, b.x, b.z, 0, b.a); b.cur.slide = 1; b.cur.sa = b.a; this.say(g, 'belt', {x: b.x, z: b.z}); }
+  },
+  // Next sensible target for the arrow: [x, z, height].
+  target(g) {
+    const f = g.f; let best = null; const see = (x, z, y, add) => { const d = Math.hypot(x - f.x, z - f.z) + (add || 0); if (!best || d < best.d) best = {x, z, y, d}; };
+    if (f.load) { const k = f.load.k; for (const z of g.zones) if (z.k === k && z.list.length < z.n) see(z.x, z.z, z.list.length * U); for (const t of g.trucks) if (t.need[k] > 0 && t.mode === 'stay') t.slots.forEach((s, i) => { if (!s) see(...this.place(t, i), BED); }); }
+    else for (const it of g.items) if (!it.done && !it.carried && this.top(g, it) && this.needs(g, it.k)) { const now = g.zones.some(z => z.k === it.k && z.list.length < z.n) || g.trucks.some(t => t.need[it.k] > 0 && t.mode === 'stay'); if (now) see(it.x, it.z, it.y + U); }
+    return best;
+  },
+  stars(g) { const d = g.def; return [true, g.t <= d.par, g.acc / Math.max(1, g.done) >= 0.75 && !g.falls && !g.scares]; }
+};
+
+/* ==================== 4. ROUTE FINDING (for the tap control) ==================== */
+const Nav = {
+  Q: 0.4,
+  walls(g, not) { const B = g.boxes.slice(); for (const t of g.trucks) if (t.mode === 'stay' || t.mode === 'full' || t.mode === 'in') B.push(...Sim.truckBoxes(t)); for (const o of g.items) if (!o.carried && !o.truck && o.y < 0.1 && !(not && Math.hypot(o.x - not[0], o.z - not[1]) < 0.7)) B.push({x: o.x, z: o.z, w: 1.1, d: 1.1}); return B; },
+  // True if the straight way is free. The last part (skip) belongs to the target itself.
+  clear(g, a, b, r, B, skip) { const d = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(Math.max(0, d - (skip || 0)) / 0.25); for (let i = 1; i <= n; i++) { const k = i * 0.25 / (d || 1), x = a[0] + (b[0] - a[0]) * Math.min(k, 1), z = a[1] + (b[1] - a[1]) * Math.min(k, 1); if (Math.abs(x) > g.hx - 0.4 || Math.abs(z) > g.hz - 0.4) return false; for (const w of B) if (Sim.hit(x, z, r, w)) return false; } return true; },
+  // Cheapest route from a to one of the ends [[x, z, extra]]. Returns {i, p: points} or null.
+  route(g, a, ends, r, B) {
+    const Q = this.Q, nx = Math.ceil(2 * g.hx / Q), nz = Math.ceil(2 * g.hz / Q), N = nx * nz, P = i => [-g.hx + (i % nx + 0.5) * Q, -g.hz + (Math.floor(i / nx) + 0.5) * Q], cell = p => clamp(Math.floor((p[0] + g.hx) / Q), 0, nx - 1) + clamp(Math.floor((p[1] + g.hz) / Q), 0, nz - 1) * nx, C = new Float32Array(N);
+    for (let i = 0; i < N; i++) { const p = P(i), e = Math.max(Math.abs(p[0]) - g.hx, Math.abs(p[1]) - g.hz) + r; let c = e > 0 ? 4 : 1; for (const w of B) { const q = Sim.hit(p[0], p[1], r + 0.45, w); if (q) c = Math.max(c, q[2] > 0.45 ? 1e6 : 4); } for (const m of g.mud) if (Math.hypot(p[0] - m[0], p[1] - m[1]) < m[2]) c = Math.max(c, 2); C[i] = c; }
+    const s = cell(a), D = new Float64Array(N).fill(1e18), V = new Int32Array(N).fill(-1), done = new Uint8Array(N), h = [[0, s]]; D[s] = 0; const want = new Set(ends.map(cell)); let left = want.size;
+    while (h.length && left) { const top = h[0], l = h.pop(); if (h.length) { h[0] = l; for (let i = 0; ;) { let m = i; for (const j of [2 * i + 1, 2 * i + 2]) if (j < h.length && h[j][0] < h[m][0]) m = j; if (m === i) break; [h[i], h[m]] = [h[m], h[i]]; i = m; } } const u = top[1]; if (done[u]) continue; done[u] = 1; if (want.has(u)) left--; const ux = u % nx, uz = Math.floor(u / nx);
+      for (let q = -1; q < 2; q++) for (let w = -1; w < 2; w++) { const x = ux + q, z = uz + w; if ((!q && !w) || x < 0 || z < 0 || x >= nx || z >= nz) continue; const v = x + z * nx, d = D[u] + Math.hypot(q, w) * C[v]; if (d < D[v]) { D[v] = d; V[v] = u; h.push([d, v]); for (let i = h.length - 1; i; ) { const k = (i - 1) >> 1; if (h[k][0] <= h[i][0]) break; [h[i], h[k]] = [h[k], h[i]]; i = k; } } } }
+    let best = -1, bd = 9e5; ends.forEach((e, i) => { const d = D[cell(e)] * Q + (e[2] || 0); if (d < bd) { bd = d; best = i; } }); if (best < 0) return null; const L = []; for (let u = cell(ends[best]); u >= 0; u = V[u]) L.push(P(u)); L.reverse(); L[0] = a; L.push(ends[best].slice(0, 2)); const out = []; let i = 0; while (i < L.length - 1) { let j = L.length - 1; while (j > i + 1 && !this.clear(g, L[i], L[j], r, B)) j--; out.push(L[j]); i = j; } return {i: best, p: out};
   }
-  drawState(){
-   this.fork.setPosition(this.x,this.y).setAngle(-this.angle);
-   if(this.carried){
-    const tip=this.tip();this.carried.sprite.setPosition(tip.x,tip.y).setAngle(-this.angle);
-    $('drop').classList.toggle('ready',Math.hypot(tip.x-this.target.x,tip.y-this.target.y)<=58);
-   }
-   this.hud.setText('LEVEL '+this.level+'    PALLETS '+this.placed+'/'+this.quantity+'    '+this.elapsed.toFixed(1)+'s    '+this.levelScore+' PTS');
+};
+</script>
+<script id="engine">
+/* ==================== 6. MATH ==================== */
+const M4 = {
+  id: () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+  mul(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; },
+  persp(fov, asp, n, f) { const t = 1 / Math.tan(fov / 2), o = new Float32Array(16); o[0] = t / asp; o[5] = t; o[10] = (f + n) / (n - f); o[11] = -1; o[14] = 2 * f * n / (n - f); return o; },
+  ortho(w, h, n, f) { const o = new Float32Array(16); o[0] = 1 / w; o[5] = 1 / h; o[10] = 2 / (n - f); o[14] = (f + n) / (n - f); o[15] = 1; return o; },
+  look(e, c, u) {
+    const z = norm([e[0] - c[0], e[1] - c[1], e[2] - c[2]]), x = norm(cross(u, z)), y = cross(z, x);
+    return new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1]);
+  },
+  // translate * rotY * rotX * rotZ * scale
+  trs(x, y, z, ry, rx, rz, s) {
+    ry = ry || 0; rx = rx || 0; rz = rz || 0; s = s === undefined ? 1 : s;
+    const a = Math.cos(ry), b = Math.sin(ry), c = Math.cos(rx), d = Math.sin(rx), e = Math.cos(rz), f = Math.sin(rz);
+    return new Float32Array([(a * e + b * d * f) * s, c * f * s, (a * d * f - b * e) * s, 0, (b * d * e - a * f) * s, c * e * s, (b * f + a * d * e) * s, 0, b * c * s, -d * s, a * c * s, 0, x, y, z, 1]);
   }
-  update(time,delta){
-   if(this.state!=='playing'||document.hidden)return;
-   const dt=Math.min(delta/1000,.05);this.elapsed+=dt;
-   this.messageTime=Math.max(0,this.messageTime-dt);if(!this.messageTime)this.message.setText('');
-   const steps=Math.max(1,Math.ceil(dt*120));
-   for(let i=0;i<steps;i++)this.move(dt/steps);
-   this.drawState();
+};
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const smooth = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+const outBack = k => { k = clamp(k, 0, 1) - 1; return 1 + 2.7 * k * k * k + 1.7 * k * k; };
+const span = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+const TAU = Math.PI * 2;
+const HEX = {};
+const C = h => { if (typeof h !== 'number') return h; return HEX[h] || (HEX[h] = [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255]); };
+const css2rgb = s => C(parseInt(s.slice(1), 16));
+const shade = (h, k) => C(h).map(v => clamp(v * k, 0, 1));
+
+/* ==================== 7. GEOMETRY GENERATOR ====================
+   Vertex: position 3, normal 3, color 3, material 1, construction phase 1.
+   Materials: 0 matt, 1 window, 2 lamp, 3 water, 4 metal, 5 leaves, 6 neon, 7 owner color, 8 shining owner color.
+   The phase (0..1) tells the shader when a part is assembled in a cinematic. */
+const MAT = {MATT: 0, WIN: 1, LAMP: 2, WATER: 3, METAL: 4, LEAF: 5, NEON: 6, OWN: 7};
+const FV = 11;
+class Builder {
+  constructor(seed) { this.a = []; this.d = []; this.fx = []; this.gl = []; this.T = [0, 0, 0, 1, 0, 1]; this.rnd = makeRng(seed || 7); this.H = 4; this.lo = 0; this.hi = 0; this.det = false; this.fixed = -1; }
+  // Construction chapters: foundation, walls, windows, roof, details, landscape.
+  F() { this.lo = 0.02; this.hi = 0.1; return this; }
+  W(h) { if (h) this.H = h; this.lo = 0.14; this.hi = 0.55; return this; }
+  G() { this.lo = 0.5; this.hi = 0.7; return this; }
+  R() { this.lo = 0.64; this.hi = 0.8; return this; }
+  D() { this.lo = 0.78; this.hi = 0.87; return this; }
+  L() { this.lo = 0.88; this.hi = 0.96; return this; }
+  X(a, b) { this.lo = a; this.hi = b; return this; }
+  ph(y, x) { return this.hi ? lerp(this.lo, this.hi, this.lo >= 0.88 ? ((x || 0) * 0.37 % 1 + 1) % 1 : clamp(y / this.H, 0, 1)) : 0; }
+  at(x, y, z, rot, fn, k) {
+    const o = this.T, s = Math.sin(rot || 0), c = Math.cos(rot || 0), p = this.p(x, y, z);
+    this.T = [p[0], p[1], p[2], o[3] * c - o[4] * s, o[4] * c + o[3] * s, o[5] * (k || 1)];
+    fn(this); this.T = o; return this;
   }
- }
- new Phaser.Game({type:Phaser.AUTO,parent:'game',width:800,height:600,backgroundColor:'#696e6b',scene:Fork,
- scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},audio:{noAudio:true}});
+  p(x, y, z) { const t = this.T, k = t[5]; return [t[0] + (x * t[3] + z * t[4]) * k, t[1] + y * k, t[2] + (z * t[3] - x * t[4]) * k]; }
+  tri(a, b, c, col, mat, ph) {
+    a = this.p(a[0], a[1], a[2]); b = this.p(b[0], b[1], b[2]); c = this.p(c[0], c[1], c[2]);
+    const n = norm(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]])), o = this.det ? this.d : this.a;
+    col = C(col); mat = mat || 0;
+    for (const v of [a, b, c]) o.push(v[0], v[1], v[2], n[0], n[1], n[2], col[0], col[1], col[2], mat, ph);
+  }
+  quad(a, b, c, d, col, mat, ph) { if (ph === undefined) ph = this.ph(Math.min(a[1], c[1]), a[0]); this.tri(a, b, c, col, mat, ph); this.tri(a, c, d, col, mat, ph); }
+  detail(fn) { const o = this.det; this.det = true; fn(this); this.det = o; return this; }
+  box(x, y, z, w, h, d, col, mat) { return this.frustum(x, y, z, w, h, d, w, d, col, mat); }
+  // Box with a different top size: mansard, pyramid, tray and wedge shapes.
+  frustum(x, y, z, w, h, d, w2, d2, col, mat, noTop) {
+    const a = w / 2, b = d / 2, e = w2 / 2, f = d2 / 2, t = y + h, ph = this.ph(y, x);
+    const p = [[x - a, y, z + b], [x + a, y, z + b], [x + a, y, z - b], [x - a, y, z - b]], q = [[x - e, t, z + f], [x + e, t, z + f], [x + e, t, z - f], [x - e, t, z - f]];
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; if (w2 + d2 > 0.001) this.quad(p[i], p[j], q[j], q[i], col, mat, ph); else this.tri(p[i], p[j], q[i], col, mat, ph); }
+    if (!noTop && w2 * d2 > 0.001) this.quad(q[0], q[1], q[2], q[3], col, mat, ph);
+    return this;
+  }
+  gable(x, y, z, w, h, d, col, ax, end) {        // ridge along x or z
+    const a = w / 2, b = d / 2, t = y + h, ph = this.ph(y, x), e = end === undefined ? col : end;
+    const lo = 0.12;
+    if (ax === 'x') {
+      this.quad([x - a, y, z + b], [x + a, y, z + b], [x + a, t, z], [x - a, t, z], col, 0, ph); this.quad([x + a, y, z - b], [x - a, y, z - b], [x - a, t, z], [x + a, t, z], shade(col, 0.94), 0, ph);
+      this.tri([x + a * 0.94, y, z + b], [x + a * 0.94, y, z - b], [x + a * 0.94, t - lo, z], e, 0, ph); this.tri([x - a * 0.94, y, z - b], [x - a * 0.94, y, z + b], [x - a * 0.94, t - lo, z], e, 0, ph);
+    } else {
+      this.quad([x + a, y, z + b], [x + a, y, z - b], [x, t, z - b], [x, t, z + b], col, 0, ph); this.quad([x - a, y, z - b], [x - a, y, z + b], [x, t, z + b], [x, t, z - b], shade(col, 0.94), 0, ph);
+      this.tri([x - a, y, z + b * 0.94], [x + a, y, z + b * 0.94], [x, t - lo, z + b * 0.94], e, 0, ph); this.tri([x + a, y, z - b * 0.94], [x - a, y, z - b * 0.94], [x, t - lo, z - b * 0.94], e, 0, ph);
+    }
+    return this;
+  }
+  hip(x, y, z, w, h, d, col, k) { return w >= d ? this.frustum(x, y, z, w, h, d, w - d * (k || 1), 0.02, col) : this.frustum(x, y, z, w, h, d, 0.02, d - w * (k || 1), col); }
+  cyl(x, y, z, r, r2, h, n, col, mat, noTop) {
+    const ph = this.ph(y, x);
+    for (let i = 0; i < n; i++) {
+      const a = i / n * TAU, b = (i + 1) / n * TAU, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+      const p = [x + ca * r, y, z - sa * r], q = [x + cb * r, y, z - sb * r], u = [x + cb * r2, y + h, z - sb * r2], v = [x + ca * r2, y + h, z - sa * r2];
+      if (r2 > 0.001) { this.quad(p, q, u, v, col, mat, ph); if (!noTop) this.tri(v, u, [x, y + h, z], col, mat, ph); } else this.tri(p, q, v, col, mat, ph);
+    }
+    return this;
+  }
+  dome(x, y, z, r, h, n, col, mat, onion) {
+    const ph = this.ph(y, x), rows = 4, R = k => onion ? r * (1 + 0.28 * Math.sin(k * Math.PI)) * Math.pow(1 - k, 0.75) : r * Math.cos(k * Math.PI / 2), Y = k => y + h * (onion ? k : Math.sin(k * Math.PI / 2));
+    for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) {
+      const a = i / n * TAU, b = (i + 1) / n * TAU, k = j / rows, m = (j + 1) / rows, r1 = R(k), r2 = R(m);
+      const p = [x + Math.cos(a) * r1, Y(k), z - Math.sin(a) * r1], q = [x + Math.cos(b) * r1, Y(k), z - Math.sin(b) * r1], u = [x + Math.cos(b) * r2, Y(m), z - Math.sin(b) * r2], v = [x + Math.cos(a) * r2, Y(m), z - Math.sin(a) * r2];
+      if (r2 > 0.01) this.quad(p, q, u, v, col, mat, ph); else this.tri(p, q, v, col, mat, ph);
+    }
+    return this;
+  }
+  ball(x, y, z, r, n, col, mat, sq) { const ph = this.ph(y, x), rows = 3; sq = sq || 1;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) {
+      const a = (i + j * 0.5) / n * TAU, b = (i + 1 + j * 0.5) / n * TAU, k = -Math.PI / 2 + j / rows * Math.PI, m = k + Math.PI / rows, P = (g, l) => [x + Math.cos(g) * Math.cos(l) * r, y + Math.sin(l) * r * sq, z - Math.sin(g) * Math.cos(l) * r];
+      if (j < rows - 1) this.tri(P(a, k), P(b, m), P(a, m), col, mat, ph); if (j) this.tri(P(a, k), P(b, k), P(b, m), col, mat, ph); if (j === rows - 1) this.tri(P(a, k), P(b, k), P(a, m), col, mat, ph); if (!j) this.tri(P(a, k), P(b, m), P(a, m), col, mat, ph);
+    } return this; }
+  disc(x, y, z, r, n, col, mat, rz) { const ph = this.ph(y, x); rz = rz || r; for (let i = 0; i < n; i++) { const a = i / n * TAU, b = (i + 1) / n * TAU; this.tri([x, y, z], [x + Math.cos(a) * r, y, z - Math.sin(a) * rz], [x + Math.cos(b) * r, y, z - Math.sin(b) * rz], col, mat, ph); } return this; }
+  flat(x, y, z, w, d, col, mat) { const a = w / 2, b = d / 2; this.quad([x - a, y, z + b], [x + a, y, z + b], [x + a, y, z - b], [x - a, y, z - b], col, mat, this.ph(0, x)); return this; }
+  beam(a, b, r, col, mat, ph) {                  // square rod between two points
+    const d = norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), u = norm(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), v = cross(d, u);
+    const P = (o, i) => { const s = [[1, 1], [-1, 1], [-1, -1], [1, -1]][i]; return [0, 1, 2].map(k => o[k] + (u[k] * s[0] + v[k] * s[1]) * r); };
+    if (ph === undefined) ph = this.ph(Math.min(a[1], b[1]), a[0]);
+    for (let i = 0; i < 4; i++) this.quad(P(a, i), P(a, (i + 1) % 4), P(b, (i + 1) % 4), P(b, i), col, mat, ph);
+    return this;
+  }
+  path(pts, r, col, mat, seq) { for (let i = 1; i < pts.length; i++) this.beam(pts[i - 1], pts[i], r, col, mat, seq ? lerp(seq[0], seq[1], i / pts.length) : undefined); return this; }
+  ribbon(pts, w, y, col, mat, seq) { for (let i = 1; i < pts.length; i++) {
+    const g = j => { const a = pts[Math.max(0, j - 1)], b = pts[Math.min(pts.length - 1, j + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l * w / 2, (b[0] - a[0]) / l * w / 2]; };
+    const p = pts[i - 1], q = pts[i], m = g(i - 1), n = g(i);
+    this.quad([p[0] + m[0], y, p[1] + m[1]], [q[0] + n[0], y, q[1] + n[1]], [q[0] - n[0], y, q[1] - n[1]], [p[0] - m[0], y, p[1] - m[1]], col, mat, seq ? lerp(seq[0], seq[1], i / pts.length) : this.ph(0, p[0])); } return this; }
+
+  /* ----- Architectural components ----- */
+  // Windows with frame, glass and sill on the four sides of a box.
+  windows(x, y, z, w, d, floors, fh, o) {
+    const ww = o.ww || 0.34, wh = o.wh || 0.55, sp = o.sp || 0.8, up = o.up || 0.25, frame = o.frame === undefined ? 0xf6f0e2 : o.frame, glass = o.glass || 0x4a7f9c, sides = o.sides || 'fblr';
+    const S = {f: [0, 1, w, d / 2], b: [0, -1, w, d / 2], r: [1, 0, d, w / 2], l: [-1, 0, d, w / 2]};
+    for (const k of sides) {
+      const [nx, nz, len, off] = S[k], n = Math.max(1, Math.floor((len - 0.3) / sp)), gap = len / n;
+      for (let f = 0; f < floors; f++) for (let i = 0; i < n; i++) {
+        if (o.skip && k === 'f' && f === 0 && Math.abs(i - (n - 1) / 2) < o.skip) continue;
+        const u = -len / 2 + gap * (i + 0.5), yy = y + f * fh + up, ph = this.ph(yy, u);
+        const P = (a, h, e) => [x + nx * (off + e) + nz * (u + a), yy + h, z + nz * (off + e) - nx * (u + a)];
+        const rect = (hw, a, b, e, col, m) => this.quad(P(-hw, a, e), P(hw, a, e), P(hw, b, e), P(-hw, b, e), col, m, ph);
+        if (frame !== null) rect(ww / 2 + 0.06, -0.05, wh + 0.06, 0.02, frame);
+        const lit = MAT.WIN + this.rnd() * 0.9;
+        rect(ww / 2, 0, wh, 0.035, glass, lit);
+        if (o.arch) { const N = 5; for (let j = 0; j < N; j++) { const q = j / N * Math.PI, r = (j + 1) / N * Math.PI, A = (g, R, e) => P(Math.cos(g) * R, wh + Math.sin(g) * R, e); this.tri(P(0, wh, 0.021), A(q, ww / 2 + 0.06, 0.021), A(r, ww / 2 + 0.06, 0.021), frame, 0, ph); this.tri(P(0, wh, 0.036), A(q, ww / 2, 0.036), A(r, ww / 2, 0.036), glass, lit, ph); } }
+        this.detail(() => {
+          if (o.mull !== false && frame !== null) rect(0.02, 0, wh, 0.045, frame);
+          if (o.shutter) for (const s of [-1, 1]) { const c = s * (ww / 2 + 0.12); this.quad(P(c - 0.07, 0, 0.03), P(c + 0.07, 0, 0.03), P(c + 0.07, wh, 0.03), P(c - 0.07, wh, 0.03), o.shutter, 0, ph + 0.02); }
+          if (o.balc !== undefined && k === (o.balcSide || 'f') && f > 0 && i % (o.every || 1) === 0) {
+            const bw = Math.min(gap * 0.88, ww + 0.36), a = -bw / 2, b = bw / 2, e = 0.3, bp = ph + 0.03;
+            this.quad(P(a, -0.12, 0), P(b, -0.12, 0), P(b, -0.12, e), P(a, -0.12, e), shade(o.balc, 0.8), 0, bp); this.quad(P(a, -0.12, e), P(b, -0.12, e), P(b, 0.13, e), P(a, 0.13, e), o.balc, 0, bp);
+            this.quad(P(a, -0.12, 0), P(a, -0.12, e), P(a, 0.13, e), P(a, 0.13, 0), o.balc, 0, bp); this.quad(P(b, -0.12, e), P(b, -0.12, 0), P(b, 0.13, 0), P(b, 0.13, e), o.balc, 0, bp);
+            if (o.flowers) for (let j = 0; j < 3; j++) this.quad(P(a + bw * j / 3, 0.1, e + 0.03), P(a + bw * (j + 0.8) / 3, 0.1, e + 0.03), P(a + bw * (j + 0.8) / 3, 0.22, e + 0.05), P(a + bw * j / 3, 0.22, e + 0.05), [0xe0483e, 0xf2a0b6, 0xe0483e][j], 0, bp + 0.05);
+          }
+        });
+      }
+    }
+    return this;
+  }
+  // A complete building block: walls, plinth, floor bands and windows. Returns the top height.
+  block(x, z, w, d, floors, o) {
+    const y = o.y || 0.1, fh = o.fh || 1, h = floors * fh;
+    if (!o.y) { this.F(); this.box(x, 0, z, w + 0.3, 0.22, d + 0.3, o.plinth || 0xa9a297); }
+    this.W(Math.max(this.H, y + h));
+    for (let f = 0; f < floors; f++) this.box(x, y + f * fh, z, w, fh, d, f === 0 && o.base ? o.base : o.wall);
+    if (o.trim !== undefined) for (let f = 1; f <= floors; f++) if (f % (o.band || 1) === 0) this.box(x, y + f * fh - 0.06, z, w + 0.12, 0.1, d + 0.12, o.trim);
+    if (o.quoin !== undefined) for (const s of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) this.box(x + s[0] * w / 2, y, z + s[1] * d / 2, 0.22, h, 0.22, o.quoin);
+    if (o.win) { this.G(); this.windows(x, y, z, w, d, floors, fh, o.win); }
+    return y + h;
+  }
+  porch(x, z, w, d, h, col, roof) {
+    this.D();
+    for (let i = 0; i < 3; i++) this.box(x, 0.08 * i, z + d / 2 + 0.42 - i * 0.14, w, 0.08, 0.3, 0xd9d2c3);
+    const n = Math.max(2, Math.round(w / 0.8));
+    for (let i = 0; i < n; i++) this.cyl(x - w / 2 + 0.15 + (w - 0.3) * i / (n - 1), 0.1, z + d / 2 - 0.12, 0.09, 0.07, h, 7, col);
+    this.box(x, h, z, w + 0.2, 0.18, d + 0.1, roof || col);
+    this.box(x, 0.1, z - d / 2 + 0.04, w * 0.45, h * 0.72, 0.08, 0xffd98a, MAT.LAMP); this.glow(x, h * 0.6, z + 0.2, 1.5, 0xffc873); return this;
+  }
+  stairs(x, z, w, n, col) { for (let i = 0; i < n; i++) this.box(x, 0, z + i * 0.18, w, 0.12 * (n - i), 0.18, col || 0xd9d2c3); return this; }
+  scaffoldFor(fp, col) {                        // structural frame and scaffolding
+    const [x, z, w, d, h] = fp, nx = Math.max(2, Math.round(w / 1.4)), nz = Math.max(2, Math.round(d / 1.4)), ny = Math.max(2, Math.round(h / 1.1)), W = w + 0.7, D = d + 0.7;
+    const P = (y) => lerp(0.1, 0.52, y / h), at = (i, n, s) => -s / 2 + s * i / n;
+    for (let j = 0; j < ny; j++) { const y0 = h * j / ny, y1 = h * (j + 1) / ny, ph = P(y0);
+      for (let i = 0; i <= nx; i++) for (const s of [-1, 1]) { this.beam([x + at(i, nx, W), y0, z + s * D / 2], [x + at(i, nx, W), y1, z + s * D / 2], 0.035, col, 4, ph); if (i < nx) { this.beam([x + at(i, nx, W), y1, z + s * D / 2], [x + at(i + 1, nx, W), y1, z + s * D / 2], 0.03, col, 4, ph + 0.02); if ((i + j) % 2) this.beam([x + at(i, nx, W), y0, z + s * D / 2], [x + at(i + 1, nx, W), y1, z + s * D / 2], 0.02, col, 4, ph + 0.03); } }
+      for (let i = 0; i <= nz; i++) for (const s of [-1, 1]) { this.beam([x + s * W / 2, y0, z + at(i, nz, D)], [x + s * W / 2, y1, z + at(i, nz, D)], 0.035, col, 4, ph); if (i < nz) this.beam([x + s * W / 2, y1, z + at(i, nz, D)], [x + s * W / 2, y1, z + at(i + 1, nz, D)], 0.03, col, 4, ph + 0.02); }
+      this.lo = this.hi = ph + 0.03; this.box(x, y1 - 0.05, z + D / 2, W, 0.05, 0.3, 0xc79a5b); this.box(x + W / 2, y1 - 0.05, z, 0.3, 0.05, D, 0xc79a5b); }
+    return this;
+  }
+
+  /* ----- Landscape ----- */
+  pine(x, z, s, y, col) { y = y || 0; const c = col || 0x2f6b46, k = 0.85 + this.rnd() * 0.3; this.cyl(x, y, z, 0.1 * s, 0.07 * s, 0.6 * s, 5, 0x6b4a30); for (let i = 0; i < 3; i++) this.cyl(x, y + (0.4 + i * 0.55) * s, z, (0.72 - i * 0.19) * s, 0, 0.95 * s, 7, shade(c, k + i * 0.1), MAT.LEAF); return this; }
+  tree(x, z, s, col, y) { y = y || 0; const k = 0.88 + this.rnd() * 0.24; this.cyl(x, y, z, 0.09 * s, 0.07 * s, 0.8 * s, 5, 0x6b4a30); this.ball(x, y + 1.2 * s, z, 0.62 * s, 7, shade(col || 0x5f9a45, k), MAT.LEAF, 0.9); this.ball(x + 0.3 * s, y + 0.95 * s, z + 0.2 * s, 0.38 * s, 6, shade(col || 0x5f9a45, k * 0.92), MAT.LEAF); return this; }
+  cypress(x, z, s, y) { y = y || 0; this.cyl(x, y, z, 0.06 * s, 0.05 * s, 0.3 * s, 5, 0x6b4a30); this.cyl(x, y + 0.25 * s, z, 0.24 * s, 0.2 * s, 1.1 * s, 7, 0x3e6b3f, MAT.LEAF); this.cyl(x, y + 1.35 * s, z, 0.2 * s, 0, 0.9 * s, 7, 0x467647, MAT.LEAF); return this; }
+  palm(x, z, s, y) { y = y || 0; const a = this.rnd() * TAU, lx = Math.cos(a) * 0.3 * s, lz = Math.sin(a) * 0.3 * s, top = [x + lx, y + 2 * s, z + lz], ph = this.ph(0, x);
+    this.beam([x, y, z], [x + lx * 0.4, y + 1.1 * s, z + lz * 0.4], 0.07 * s, 0x9a7650, 0, ph); this.beam([x + lx * 0.4, y + 1.1 * s, z + lz * 0.4], top, 0.055 * s, 0xa5825a, 0, ph);
+    for (let i = 0; i < 8; i++) { const b = a + i / 8 * TAU, c = Math.cos(b), d = Math.sin(b), m = [top[0] + c * 0.55 * s, top[1] + 0.18 * s, top[2] + d * 0.55 * s], e = [top[0] + c * 1.05 * s, top[1] - 0.3 * s, top[2] + d * 1.05 * s], n = [-d * 0.13 * s, 0, c * 0.13 * s], g = i % 2 ? 0x4f9a4c : 0x3f8a48;
+      this.quad(top, [m[0] + n[0], m[1] - 0.05, m[2] + n[2]], m, top, g, MAT.LEAF, ph); this.quad(top, m, [m[0] - n[0], m[1] - 0.05, m[2] - n[2]], top, g, MAT.LEAF, ph); this.tri([m[0] + n[0], m[1] - 0.05, m[2] + n[2]], e, [m[0] - n[0], m[1] - 0.05, m[2] - n[2]], g, MAT.LEAF, ph); }
+    return this; }
+  bamboo(x, z, s) { for (let i = 0; i < 5; i++) { const a = x + (this.rnd() - 0.5) * 0.5, b = z + (this.rnd() - 0.5) * 0.5, h = (1.5 + this.rnd()) * s; this.cyl(a, 0, b, 0.035, 0.03, h, 4, 0x8bb04e); this.cyl(a, h * 0.6, b, 0.16 * s, 0, h * 0.5, 4, 0x7fae4a, MAT.LEAF); } return this; }
+  bush(x, z, s, col, y) { return this.ball(x, (y || 0) + 0.12 * s, z, 0.3 * s, 6, shade(col || 0x4f8a45, 0.9 + this.rnd() * 0.2), MAT.LEAF, 0.8); }
+  rock(x, z, s, y, col) { return this.ball(x, (y || 0) + 0.1 * s, z, 0.4 * s, 5, shade(col || 0x9b978f, 0.85 + this.rnd() * 0.25), 0, 0.7 + this.rnd() * 0.4); }
+  flowers(x, z, w, d, cols) { this.detail(() => { const n = Math.round(w * d * 9); for (let i = 0; i < n; i++) this.box(x + (this.rnd() - 0.5) * w, 0.05, z + (this.rnd() - 0.5) * d, 0.09, 0.1 + this.rnd() * 0.06, 0.09, cols[i % cols.length], MAT.LEAF); }); return this; }
+  hedge(x, z, w, d, h) { return this.box(x, 0, z, w, h || 0.35, d, 0x3f7a42, MAT.LEAF); }
+  lamp(x, z, h, col, y) { h = h || 1.1; y = y || 0; this.detail(() => { this.cyl(x, y, z, 0.035, 0.025, h, 5, 0x2c3440, 4); this.ball(x, y + h + 0.06, z, 0.09, 6, col || 0xffe2a0, MAT.LAMP); }); this.glow(x, y + h + 0.06, z, 1, col || 0xffd488); return this; }
+  parasol(x, z, col, y) { y = y || 0; this.cyl(x, y, z, 0.02, 0.02, 0.6, 4, 0xf4eee0); this.cyl(x, y + 0.52, z, 0.36, 0, 0.18, 8, col); this.detail(() => { for (const s of [-0.22, 0.22]) this.box(x + s, y + 0.06, z + 0.32, 0.16, 0.07, 0.46, 0xfffaf0); }); return this; }
+  pool(x, z, w, d, round, col) { const c = col || 0x37b9d6; if (round) { this.cyl(x, 0, z, w / 2 + 0.16, w / 2 + 0.12, 0.13, 18, 0xf1e9d8); this.disc(x, 0.15, z, w / 2, 18, c, MAT.WATER); } else { this.box(x, 0, z, w + 0.32, 0.12, d + 0.32, 0xf1e9d8); this.flat(x, 0.14, z, w, d, c, MAT.WATER); } return this; }
+  person(x, z, col, y) { return this.detail(() => { y = y || 0; this.cyl(x, y, z, 0.07, 0.05, 0.24, 5, col); this.ball(x, y + 0.3, z, 0.055, 5, 0xe8b890); }); }
+  glow(x, y, z, size, col) { const p = this.p(x, y, z); col = C(col); this.gl.push(p[0], p[1], p[2], 0, 0, 0, this.rnd(), 0, 0, size, col[0], col[1], col[2]); return this; }
+  // Stateless particles: the graphics card computes their path from the time.
+  spray(x, y, z, vx, vy, vz, n, life, g, size, col, sp) { const p = this.p(x, y, z), t = this.T; col = C(col); sp = sp === undefined ? 0.15 : sp;
+    for (let i = 0; i < n; i++) { const a = vx + (this.rnd() - 0.5) * sp, c = vz + (this.rnd() - 0.5) * sp; this.fx.push(p[0], p[1], p[2], a * t[3] + c * t[4], vy * (0.85 + this.rnd() * 0.3), c * t[3] - a * t[4], this.rnd(), life, g, size, col[0], col[1], col[2]); } return this; }
+  fountain(x, z, r, jets) {
+    this.cyl(x, 0, z, r, r, 0.22, 14, 0xe9e1cf); this.disc(x, 0.24, z, r * 0.88, 14, 0x4cc3dc, MAT.WATER); this.cyl(x, 0.2, z, r * 0.14, r * 0.1, 0.5, 8, 0xe9e1cf); this.cyl(x, 0.62, z, r * 0.16, r * 0.42, 0.1, 10, 0xf3ecdc);
+    this.spray(x, 0.75, z, 0, 2.4 * Math.sqrt(r), 0, 40, 0.95, -5, 0.13, 0xdff6ff, 0.6 * r); jets = jets || 0;
+    for (let i = 0; i < jets; i++) { const a = i / jets * TAU; this.spray(x + Math.cos(a) * r * 0.8, 0.25, z + Math.sin(a) * r * 0.8, -Math.cos(a) * r * 0.75, 2.2, -Math.sin(a) * r * 0.75, 14, 0.9, -4.8, 0.1, 0xdff6ff, 0.1); }
+    this.glow(x, 0.5, z, 2 * r, 0x8fe3ff); return this;
+  }
 }
-</script></body></html>
+
+/* ==================== 8. RENDERING ENGINE (WebGL) ==================== */
+const GL = {
+  gl: null, ok: false, meshes: [], quality: 'medium', scale: 1,
+  init(canvas) {
+    this.canvas = canvas;
+    let gl = null;
+    if (/[?&]flat\b/.test(location.search)) return false;      // test switch for the simplified view
+    try { const o = {antialias: true, alpha: false, powerPreference: 'high-performance'}; gl = canvas.getContext('webgl', o) || canvas.getContext('experimental-webgl', o); } catch (e) { gl = null; }
+    if (!gl) return false;
+    this.gl = gl;
+    try { this.setup(); } catch (e) { console.warn('WebGL setup failed', e); return false; }
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.ok = false; });
+    canvas.addEventListener('webglcontextrestored', () => { this.setup(); this.meshes.forEach(m => this.upload(m)); if (this.atlas) this.texture(this.atlas); });
+    return true;
+  },
+  program(vs, fs) {
+    const gl = this.gl, p = gl.createProgram(), pre = 'precision highp float;\n';
+    [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].forEach(([k, src]) => { const s = gl.createShader(k); gl.shaderSource(s, pre + src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); });
+    ['aP', 'aN', 'aC', 'aM'].forEach((n, i) => gl.bindAttribLocation(p, i, n));
+    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
+    const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
+    return {p, u};
+  },
+  setup() {
+    const gl = this.gl;
+    // The construction phase moves each part into place: ground parts rise, building parts are lowered.
+    const BUILD = `attribute vec3 aP;attribute vec3 aN;attribute vec3 aC;attribute vec2 aM;uniform mat4 uM,uVP,uL;uniform float uB,uT;
+      vec4 place(){vec3 p=aP;float k=clamp((uB-aM.y)/.055,0.,1.);if(aM.x>4.5&&aM.x<5.5){p.x+=sin(uT*1.4+p.x*.7+p.z)*.022*min(p.y,2.5);}
+      if(k<1.){float r=1.-k;p.y+=(aM.y<.12||aM.y>.875)?-r*r*1.6:r*r*2.6;}vec4 w=uM*vec4(p,1.);if(uB<aM.y)w=vec4(0.,-900.,0.,1.);return w;}`;
+    this.main = this.program(BUILD + `varying vec3 vP,vN,vC;varying float vM;varying vec4 vS;
+      void main(){vec4 w=place();vP=w.xyz;vN=mat3(uM)*aN;vC=aC;vM=aM.x;vS=uL*w;gl_Position=uVP*w;}`,
+    `varying vec3 vP,vN,vC;varying float vM;varying vec4 vS;uniform sampler2D uS;uniform vec3 uSun,uEye,uTint;uniform float uT,uNight,uGhost,uTop,uShadow;uniform vec2 uFog;
+      float un(vec4 c){return dot(c,vec4(1.,1./255.,1./65025.,1./16581375.));}
+      float sh(vec3 n){if(uShadow<.5)return 1.;vec3 s=vS.xyz*.5+.5;if(s.x<.0||s.x>1.||s.y<.0||s.y>1.)return 1.;float b=.0011+.0022*(1.-max(dot(n,uSun),0.)),r=0.;
+        for(int i=0;i<4;i++){vec2 o=vec2(i<2?-.6:.6,(i==0||i==2)?-.6:.6)/uShadow;r+=step(s.z-b,un(texture2D(uS,s.xy+o)));}return r*.25;}
+      vec3 sky(vec3 d){vec3 a=mix(vec3(.80,.88,.93),vec3(.33,.58,.82),clamp(d.y*1.6,0.,1.)),b=mix(vec3(.13,.13,.25),vec3(.02,.03,.10),clamp(d.y*1.6,0.,1.));return mix(a,b,uNight);}
+      void main(){if(vP.y>uTop)discard;vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;vec3 V=normalize(uEye-vP),c=vC;float m=floor(vM+.001),e=0.,sp=0.,gl=0.;
+        if(uGhost>0.){float f=.25+.75*pow(1.-abs(dot(n,V)),1.5);float g=step(.9,fract(vP.y*2.))*.35+step(.94,fract(vP.x*1.5))*.2;gl_FragColor=vec4(mix(vec3(.05,.30,.78),vec3(.70,.93,1.),clamp(f*.6+g-.1,0.,1.)),min(1.,uGhost*(.72+f*.3+g*.5)));return;}
+        if(m==7.||m==8.)c=uTint;
+        if(m==3.){vec2 q=vP.xz;float t=uT;gl=clamp(1.15-length(uEye-vP)/95.,.06,1.);n=normalize(vec3(gl,1.,gl)*vec3(.07*sin(q.x*3.1+t*1.3)+.06*sin(q.y*4.3-t*1.7+q.x)+.03*sin(q.x*9.-t*2.6),1.,.07*cos(q.y*3.3+t*1.1)+.06*cos(q.x*2.7+q.y*2.+t*1.5)+.03*sin(q.y*8.+t*2.2)));}
+        vec3 cc=c*c;float d=max(dot(n,uSun),0.),s=d>0.?sh(n):0.;
+        vec3 sun=mix(vec3(2.35,2.05,1.62),vec3(.16,.21,.40),uNight),amb=mix(mix(vec3(.42,.36,.30),vec3(.55,.66,.80),n.y*.5+.5),mix(vec3(.075,.068,.10),vec3(.10,.13,.26),n.y*.5+.5),uNight);
+        float ao=n.y<.6?mix(.7,1.,smoothstep(0.,1.6,vP.y)):1.;vec3 H=normalize(uSun+V),R=reflect(-V,n);
+        vec3 o=cc*(amb*ao+sun*d*s*.52);
+        if(m==1.){float r=fract(vM)*1.111;float fr=.28+.6*pow(1.-max(dot(n,V),0.),3.);vec3 k=sky(R);o=mix(o*.55,k*k,fr*(1.-uNight*.75));o+=sun*pow(max(dot(n,H),0.),60.)*s*.9;
+          float on=step(.28,r)*smoothstep(.12+r*.35,.35+r*.35,uNight);vec3 w=mix(vec3(1.,.62,.24),vec3(1.,.83,.55),fract(r*7.));o+=w*w*on*1.25*(.85+.15*sin(uT*.4+r*40.));}
+        else if(m==2.||m==8.){o+=cc*(.25+uNight*1.7);}
+        else if(m==3.){float fr=.06+.7*pow(1.-max(dot(n,V),0.),4.);vec3 k=sky(R);o=mix(cc*(amb+sun*.32*max(s,.35)),k*k,fr);o+=sun*pow(max(dot(n,H),0.),140.)*s*1.6*gl;}
+        else if(m==4.){vec3 k=sky(R);o=mix(o,k*k*(.4+cc),.32);o+=sun*pow(max(dot(n,H),0.),36.)*s*.55;}
+        else if(m==5.){o+=cc*sun*.07*s;}
+        else if(m==6.){float p=.72+.28*sin(uT*3.+vP.x*2.2+vP.y*3.1);o=mix(o,cc,.35)+cc*p*(.18+uNight*2.1);}
+        float f=smoothstep(uFog.x,uFog.y,length(uEye-vP));vec3 fk=mix(vec3(.72,.82,.88),vec3(.05,.06,.14),uNight);o=mix(o,fk*fk,f);
+        o=o*(1.+o*.12)/(1.+o*.42);gl_FragColor=vec4(sqrt(max(o,0.)),1.);}`);
+    this.depth = this.program(BUILD + `varying float vZ,vY;void main(){vec4 w=place();vY=w.y;gl_Position=uVP*w;vZ=gl_Position.z*.5+.5;}`,
+      `varying float vZ,vY;uniform float uTop;void main(){if(vY>uTop)discard;vec4 e=fract(vZ*vec4(1.,255.,65025.,16581375.));e-=e.yzww*vec4(1./255.,1./255.,1./255.,0.);gl_FragColor=e;}`);
+    this.dots = this.program(`attribute vec3 aP;attribute vec3 aN;attribute vec4 aC;attribute vec3 aM;uniform mat4 uVP,uM;uniform float uT,uH,uGlow,uAge,uDim;varying vec4 vC;
+      void main(){float age=uAge<0.?fract(uT/max(aC.y,.01)+aC.x):uAge,t=age*aC.y;vec3 p=aP+aN*t+vec3(0.,.5*aC.z*t*t,0.);gl_Position=uVP*uM*vec4(p,1.);float a=uGlow>0.?uGlow*(.85+.15*sin(uT*2.+aC.x*40.)):sin(min(age,1.)*3.1416);
+        vC=vec4(aM*(uGlow>0.?1.:uDim),a);gl_PointSize=clamp(aC.w*uH/gl_Position.w,1.,260.);if(age>1.&&uGlow<=0.)gl_Position=vec4(2.,2.,2.,1.);}`,
+    `varying vec4 vC;uniform float uGlow;void main(){float r=length(gl_PointCoord-.5)*2.;if(r>1.)discard;float k=uGlow>0.?pow(1.-r,2.4)*.55:smoothstep(1.,.3,r)*.75;gl_FragColor=vec4(vC.rgb*(uGlow>0.?vC.a*k:1.),uGlow>0.?0.:vC.a*k);}`);
+    this.decal = this.program(`attribute vec3 aP;attribute vec3 aN;uniform mat4 uVP,uM,uL;varying vec2 vU;varying vec4 vS;varying float vZ;void main(){vec4 w=uM*vec4(aP,1.);vU=aN.xy;vZ=aN.z;vS=uL*w;gl_Position=uVP*w;}`,
+      `varying vec2 vU;varying float vZ;varying vec4 vS;uniform sampler2D uTex,uS;uniform float uNight,uShadow;uniform vec3 uTint;float un(vec4 c){return dot(c,vec4(1.,1./255.,1./65025.,1./16581375.));}
+      void main(){vec4 t=texture2D(uTex,vU);t.rgb*=uTint;if(t.a<.04)discard;float s=1.;if(uShadow>.5&&vZ<.5){vec3 q=vS.xyz*.5+.5;s=.62+.38*step(q.z-.002,un(texture2D(uS,q.xy)));}gl_FragColor=vec4(t.rgb*mix(vec3(1.),vec3(.46,.48,.66),uNight*(1.-vZ))*s,t.a);}`);
+    this.back = this.program('attribute vec3 aP;varying vec2 v;void main(){v=aP.xy;gl_Position=vec4(aP.xy,.99999,1.);}',
+      `varying vec2 v;uniform float uNight,uT;uniform vec2 uPitch;float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}
+      void main(){float y=clamp(v.y*uPitch.x+uPitch.y,0.,1.);vec3 a=mix(vec3(.84,.89,.90),vec3(.38,.62,.82),y),b=mix(vec3(.17,.15,.30),vec3(.03,.04,.12),y);vec2 g=floor(v*vec2(160.,90.));float st=step(.992,h(g))*(.5+.5*sin(uT*2.+h(g+3.)*30.))*step(.05,y);gl_FragColor=vec4(mix(a,b+st*.7,uNight),1.);}`);
+    const q = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, q); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), gl.STATIC_DRAW); this.tri = q;
+    this.shadowSize = 0; gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); this.ok = true;
+  },
+  makeShadow(size) {
+    const gl = this.gl; if (this.shadowSize === size) return; this.shadowSize = size; if (!size) return;
+    if (!this.sTex) { }
+    this.sTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.sTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]].forEach(a => gl.texParameteri(gl.TEXTURE_2D, a[0], a[1]));
+    const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, size, size);
+    this.fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.sTex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  },
+  texture(cv) {
+    this.atlas = cv; if (!this.gl) return; const gl = this.gl; this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+    gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    const x = gl.getExtension('EXT_texture_filter_anisotropic'); if (x) gl.texParameterf(gl.TEXTURE_2D, x.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+  },
+  // Turns builder output into a cached mesh.
+  mesh(b) {
+    const m = {data: new Float32Array(b.a.concat(b.d)), nMain: b.a.length / FV, n: (b.a.length + b.d.length) / FV, fx: b.fx.length ? new Float32Array(b.fx) : null, gl: b.gl.length ? new Float32Array(b.gl) : null};
+    let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    for (let i = 0; i < m.data.length; i += FV) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], m.data[i + k]); hi[k] = Math.max(hi[k], m.data[i + k]); }
+    if (!m.n) { lo = [0, 0, 0]; hi = [0, 0, 0]; }
+    m.c = [0, 1, 2].map(k => (lo[k] + hi[k]) / 2); m.r = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2; m.lo = lo; m.hi = hi;
+    b.a = b.d = null; this.meshes.push(m); if (this.gl) this.upload(m); return m;
+  },
+  upload(m) { const gl = this.gl, mk = d => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); return b; }; m.buf = mk(m.data); if (m.fx) m.fxB = mk(m.fx); if (m.gl) m.glB = mk(m.gl); },
+  free(m) { if (!m) return; if (this.gl) [m.buf, m.fxB, m.glB].forEach(b => b && this.gl.deleteBuffer(b)); this.meshes = this.meshes.filter(x => x !== m); },
+  bind(m) { const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, m.buf); const S = FV * 4; gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2); gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, S, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, S, 12); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, S, 24); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, S, 36); },
+  bindDots(buf) { const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 52, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 52, 12); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 52, 24); gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 52, 40); },
+  visible(vp, it) { const m = it.m, c = m.c, M = it.M, p = M ? [0, 1, 2].map(k => M[k] * c[0] + M[4 + k] * c[1] + M[8 + k] * c[2] + M[12 + k]) : c, w = vp[3] * p[0] + vp[7] * p[1] + vp[11] * p[2] + vp[15], r = m.r * 1.5 + 0.5;
+    if (w < -r) return false; const x = vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12], y = vp[1] * p[0] + vp[5] * p[1] + vp[9] * p[2] + vp[13]; return Math.abs(x) < w + r * 5 && Math.abs(y) < w + r * 5; },
+  // items: {m, M, b(uild), ghost, top, tint, age}. cam: {eye, at, fov}. env: {t, night, focus, span}
+  render(items, cam, env, W, H, keepShadow) {
+    const gl = this.gl; if (!this.ok || gl.isContextLost()) return;
+    const I = this.I || (this.I = M4.id()), night = env.night, sun = norm(night > 0.6 ? [0.35, 0.8, 0.45] : [0.52, 0.72, 0.44]);
+    const f = env.focus, k = env.span, V = M4.look([f[0] + sun[0] * 90, f[1] + sun[1] * 90, f[2] + sun[2] * 90], f, [0, 0, -1]), L = M4.mul(M4.ortho(k, k * 0.8, 10, 190), V);
+    const size = this.quality === 'low' ? 0 : this.quality === 'high' ? 2048 : 1536; this.makeShadow(size);
+    const drawAll = (P, cull) => { for (const it of items) { if (it.ghost || it.decal) continue; if (cull && !this.visible(cull, it)) continue; const u = P.u; gl.uniformMatrix4fv(u.uM, false, it.M || I); gl.uniform1f(u.uB, it.b === undefined ? 2 : it.b); gl.uniform1f(u.uTop, it.top === undefined ? 999 : it.top); if (u.uTint) { const c = it.tint || [1, 1, 1]; gl.uniform3f(u.uTint, c[0], c[1], c[2]); } this.bind(it.m); gl.drawArrays(gl.TRIANGLES, 0, env.lod && it.m.nMain ? it.m.nMain : it.m.n); } };
+    if (size && !keepShadow) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo); gl.viewport(0, 0, size, size); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.useProgram(this.depth.p); gl.uniformMatrix4fv(this.depth.u.uVP, false, L); gl.uniform1f(this.depth.u.uT, env.t); const lod = env.lod; env.lod = true; drawAll(this.depth, L); env.lod = lod; gl.bindFramebuffer(gl.FRAMEBUFFER, null); this.L = L;
+    }
+    const VP = M4.mul(M4.persp(cam.fov, W / H, 0.5, 420), M4.look(cam.eye, cam.at, [0, 1, 0])); this.VP = VP;
+    gl.viewport(0, 0, W, H); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.BLEND);
+    gl.useProgram(this.back.p); gl.depthMask(false); gl.bindBuffer(gl.ARRAY_BUFFER, this.tri); gl.enableVertexAttribArray(0); gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2); gl.disableVertexAttribArray(3); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    const pit = Math.asin(clamp((cam.at[1] - cam.eye[1]) / Math.hypot(cam.at[0] - cam.eye[0], cam.at[1] - cam.eye[1], cam.at[2] - cam.eye[2]), -1, 1)); gl.uniform1f(this.back.u.uNight, night); gl.uniform1f(this.back.u.uT, env.t); gl.uniform2f(this.back.u.uPitch, cam.fov * 0.8, 0.1 + pit * 1.6); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true);
+    const P = this.main, u = P.u; gl.useProgram(P.p); gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniformMatrix4fv(u.uL, false, this.L || L); gl.uniform3f(u.uSun, sun[0], sun[1], sun[2]); gl.uniform3f(u.uEye, cam.eye[0], cam.eye[1], cam.eye[2]);
+    gl.uniform1f(u.uT, env.t); gl.uniform1f(u.uNight, night); gl.uniform1f(u.uGhost, 0); gl.uniform1f(u.uShadow, size); gl.uniform2f(u.uFog, env.fog || 120, (env.fog || 120) * 2.4);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, size ? this.sTex : this.tex); gl.uniform1i(u.uS, 0); drawAll(P, VP);
+    gl.enable(gl.BLEND);
+    const dec = items.filter(i => i.decal); if (dec.length && this.tex) { const D = this.decal; gl.useProgram(D.p); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.uniformMatrix4fv(D.u.uVP, false, VP); gl.uniformMatrix4fv(D.u.uL, false, this.L || L); gl.uniform1f(D.u.uNight, night); gl.uniform1f(D.u.uShadow, size); gl.uniform1i(D.u.uS, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.uniform1i(D.u.uTex, 1); gl.activeTexture(gl.TEXTURE0); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); for (const it of dec) { const c = it.tint || [1, 1, 1]; gl.uniform3f(D.u.uTint, c[0], c[1], c[2]); gl.uniformMatrix4fv(D.u.uM, false, it.M || I); this.bind(it.m); gl.drawArrays(gl.TRIANGLES, 0, it.m.n); } gl.disable(gl.POLYGON_OFFSET_FILL); }
+    gl.depthMask(false);
+    const gh = items.filter(i => i.ghost); if (gh.length) { gl.useProgram(P.p); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL); for (const depthOnly of [true, false]) { gl.colorMask(!depthOnly, !depthOnly, !depthOnly, !depthOnly); gl.depthMask(depthOnly); for (const it of gh) { gl.uniformMatrix4fv(u.uM, false, it.M || I); gl.uniform1f(u.uB, 2); gl.uniform1f(u.uTop, 999); gl.uniform1f(u.uGhost, it.ghost); this.bind(it.m); gl.drawArrays(gl.TRIANGLES, 0, it.m.nMain); } } gl.depthFunc(gl.LESS); }
+    const Q = this.dots; gl.useProgram(Q.p); gl.uniformMatrix4fv(Q.u.uVP, false, VP); gl.uniform1f(Q.u.uT, env.t); gl.uniform1f(Q.u.uDim, 1 - night * 0.5); gl.uniform1f(Q.u.uH, H / (2 * Math.tan(cam.fov / 2)));
+    for (const g of [0, 1]) { if (g && night < 0.05) break; if (!g && this.quality === 'low' && env.lod) continue; gl.uniform1f(Q.u.uGlow, g ? night : 0); if (g) gl.blendFunc(gl.ONE, gl.ONE); else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      for (const it of items) { const B = g ? it.m.glB : it.m.fxB; if (!B || it.ghost || (it.b !== undefined && it.b < 0.93 && it.age === undefined) || !this.visible(VP, it)) continue; if (g && it.off) continue; gl.uniformMatrix4fv(Q.u.uM, false, it.M || I); gl.uniform1f(Q.u.uAge, it.age === undefined ? -1 : it.age); this.bindDots(B); gl.drawArrays(gl.POINTS, 0, (g ? it.m.gl : it.m.fx).length / 13); } }
+    gl.depthMask(true); gl.disable(gl.BLEND);
+  }
+};
+
+/* Fallback without WebGL: the same models as a simplified, cached isometric drawing. */
+const Flat = {
+  key: '', cv: null,
+  render(canvas, items, cam, env, W, H, key) {
+    const g = canvas.getContext('2d'); if (!g) return;
+    const VP = M4.mul(M4.persp(cam.fov, W / H, 0.5, 420), M4.look(cam.eye, cam.at, [0, 1, 0])); GL.VP = VP;
+    const list = [], T = (p, M) => { const x = M ? M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12] : p[0], y = M ? M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13] : p[1], z = M ? M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14] : p[2], w = VP[3] * x + VP[7] * y + VP[11] * z + VP[15]; return [(VP[0] * x + VP[4] * y + VP[8] * z + VP[12]) / w * W / 2 + W / 2, H / 2 - (VP[1] * x + VP[5] * y + VP[9] * z + VP[13]) / w * H / 2, w]; };
+    const add = (its, out, small) => { for (const it of its) { if (it.decal) { if (it.types) Board.spaces.forEach((s, i) => { const q = [0, 1, 2, 5].map(k => { const o = (i * 6 + k) * FV; return T([it.m.data[o], it.m.data[o + 1], it.m.data[o + 2]], null); }); if (q.every(p => p[2] > 1)) for (const t of [[0, 1, 2], [0, 2, 3]]) out.push([5e3, q[t[0]], q[t[1]], q[t[2]], Atlas.colors[it.types[s.i]]]); }); continue; } if (it.ghost) continue; const d = it.m.data, n = it.m.nMain * FV; for (let i = 0; i < n; i += FV * 3) {
+      const a = T([d[i], d[i + 1], d[i + 2]], it.M), b = T([d[i + FV], d[i + FV + 1], d[i + FV + 2]], it.M), c = T([d[i + 2 * FV], d[i + 2 * FV + 1], d[i + 2 * FV + 2]], it.M);
+      if (a[2] < 1 || b[2] < 1 || c[2] < 1) continue; const area = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])); if (area < small || Math.max(a[0], b[0], c[0]) < 0 || Math.min(a[0], b[0], c[0]) > W || Math.max(a[1], b[1], c[1]) < 0 || Math.min(a[1], b[1], c[1]) > H) continue;
+      const own = (d[i + 9] === 7 || d[i + 9] === 8) && it.tint, l = 0.62 + 0.38 * Math.max(0, d[i + 3] * 0.52 + d[i + 4] * 0.72 + d[i + 5] * 0.44), q = k => Math.round(255 * (own ? it.tint[k] : d[i + 6 + k]) * l); out.push([a[2] + b[2] + c[2] + (it.floor || 0) * 1e4, a, b, c, `rgb(${q(0)},${q(1)},${q(2)})`]); } } };
+    const paint = (ctx, L) => { L.sort((x, y) => y[0] - x[0]); for (const t of L) { ctx.fillStyle = ctx.strokeStyle = t[4]; ctx.beginPath(); ctx.moveTo(t[1][0], t[1][1]); ctx.lineTo(t[2][0], t[2][1]); ctx.lineTo(t[3][0], t[3][1]); ctx.closePath(); ctx.fill(); ctx.stroke(); } };
+    if (key !== this.key || !this.cv) { this.key = key; this.cv = this.cv || document.createElement('canvas'); this.cv.width = W; this.cv.height = H; const c = this.cv.getContext('2d'), s = c.createLinearGradient(0, 0, 0, H); s.addColorStop(0, '#8fbfd8'); s.addColorStop(1, '#dfe9ea'); c.fillStyle = s; c.fillRect(0, 0, W, H); add(items.filter(i => !i.live), list, 3); c.lineWidth = 0.7; paint(c, list); }
+    g.drawImage(this.cv, 0, 0); const mv = []; add(items.filter(i => i.live), mv, 0.5); paint(g, mv);
+  }
+};
+</script>
+<script id="world-code">
+/* ==================== 9. PICTURES AND MODELS ==================== */
+const KIND = [{c: 0xd8433a, de: 'Papier', en: 'Paper'}, {c: 0x2f9e58, de: 'Glas', en: 'Glass'}, {c: 0xf3b321, de: 'Plastik', en: 'Plastic'}, {c: 0x3479d1, de: 'Metall', en: 'Metal'}, {c: 0x8a5a33, de: 'Bio', en: 'Organic'}, {c: 0x8a56c9, de: 'Elektro', en: 'Electric'}];
+const PAINT = [['#f5b21d', 0], ['#e2473c', 0], ['#2f80d8', 0], ['#38a85b', 6], ['#f07fb1', 12], ['#8d5bd1', 18], ['#2b3340', 24], ['#d9a93a', 33]];
+const Atlas = {
+  cv: null, url: [],
+  build() {
+    const c = this.cv = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'); g.lineJoin = g.lineCap = 'round';
+    const cell = (i, fn) => { g.save(); g.translate(i % 4 * 256 + 128, Math.floor(i / 4) * 256 + 128); fn(); g.restore(); }, poly = (P, f) => { g.beginPath(); P.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); if (f) g.fill(); else g.stroke(); };
+    const icon = [
+      () => { poly([[-48, -62], [24, -62], [50, -36], [50, 62], [-48, 62]], 1); g.fillStyle = '#d8433a'; for (const y of [-26, 0, 26]) g.fillRect(-30, y, y < 0 ? 40 : 60, 11); },
+      () => { poly([[-14, -76], [14, -76], [14, -38], [34, -10], [34, 70], [-34, 70], [-34, -10], [-14, -38]], 1); g.fillStyle = '#2f9e58'; g.fillRect(-34, 8, 68, 34); },
+      () => { poly([[-40, -30], [-26, -48], [40, -48], [46, -30], [46, 66], [-40, 66]], 1); g.fillRect(8, -72, 28, 20); g.fillStyle = '#f3b321'; g.fillRect(-24, -32, 24, 14); g.fillRect(-22, 6, 50, 34); },
+      () => { g.fillRect(-42, -52, 84, 108); g.beginPath(); g.ellipse(0, -52, 42, 15, 0, 0, 7); g.ellipse(0, 56, 42, 15, 0, 0, 7); g.fill(); g.strokeStyle = '#3479d1'; g.lineWidth = 8; for (const y of [-26, 4, 34]) { g.beginPath(); g.moveTo(-42, y); g.lineTo(42, y); g.stroke(); } g.beginPath(); g.ellipse(0, -52, 28, 8, 0, 0, 7); g.stroke(); },
+      () => { g.beginPath(); g.arc(-20, 14, 44, 0, 7); g.arc(20, 14, 44, 0, 7); g.fill(); g.lineWidth = 12; g.beginPath(); g.moveTo(0, -28); g.quadraticCurveTo(2, -58, 20, -70); g.stroke(); g.beginPath(); g.ellipse(34, -54, 24, 11, -0.4, 0, 7); g.fill(); },
+      () => { poly([[14, -78], [-42, 12], [-6, 12], [-16, 78], [42, -18], [6, -18]], 1); }];
+    icon.forEach((fn, i) => cell(i, () => { g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0, 122, 0, 7); g.fill(); g.fillStyle = '#' + ('00000' + KIND[i].c.toString(16)).slice(-6); g.beginPath(); g.arc(0, 0, 108, 0, 7); g.fill(); g.fillStyle = g.strokeStyle = '#fff'; fn(); }));
+    // 6 recycling sign, 7 arrow, 8 manhole, 9 warning sign
+    cell(6, () => { g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 26; for (let i = 0; i < 3; i++) { g.save(); g.rotate(i * Math.PI * 2 / 3); g.beginPath(); g.moveTo(-52, 52); g.lineTo(34, 52); g.stroke(); poly([[30, 18], [30, 86], [78, 52]], 1); g.restore(); } });
+    cell(7, () => { g.fillStyle = '#ffffff'; poly([[0, -100], [80, 0], [34, 0], [34, 96], [-34, 96], [-34, 0], [-80, 0]], 1); });
+    cell(8, () => { g.fillStyle = 'rgba(30,34,40,.55)'; g.beginPath(); g.arc(0, 0, 100, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 10; for (const r of [30, 60, 92]) { g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); } });
+    cell(9, () => { g.fillStyle = '#fff'; poly([[0, -100], [112, 92], [-112, 92]], 1); g.strokeStyle = '#d8302a'; g.lineWidth = 22; poly([[0, -92], [104, 86], [-104, 86]]); g.fillStyle = '#6b4a30'; g.beginPath(); g.ellipse(0, 46, 46, 28, 0, Math.PI, 0); g.fill(); g.fillRect(-46, 44, 92, 12); });
+    GL.texture(c); const t = document.createElement('canvas'); t.width = t.height = 96; for (let i = 0; i < 6; i++) { const q = t.getContext('2d'); q.clearRect(0, 0, 96, 96); q.drawImage(c, i % 4 * 256, Math.floor(i / 4) * 256, 256, 256, 0, 0, 96, 96); this.url[i] = t.toDataURL(); }
+  },
+  // Picture on a surface: centre, direction to the right and direction downwards (both half size).
+  quad(b, o, r, d, i, k) { const u = i % 4 * 256 + 3, v = Math.floor(i / 4) * 256 + 3, T = (a, e) => [(u + (a + 1) * 125) / 1024, (v + (e + 1) * 125) / 1024, k || 0], P = (a, e) => b.p(o[0] + r[0] * a + d[0] * e, o[1] + r[1] * a + d[1] * e, o[2] + r[2] * a + d[2] * e); for (const [a, e] of [[-1, 1], [1, 1], [1, -1], [-1, 1], [1, -1], [-1, -1]]) b.a.push(...P(a, e), ...T(a, e), 1, 1, 1, 0, 0); },
+  flat(b, x, y, z, h, i, rot, k) { const c = Math.cos(rot || 0), s = Math.sin(rot || 0); this.quad(b, [x, y, z], [c * h, 0, -s * h], [s * h, 0, c * h], i, k); }
+};
+const Model = {
+  stripes(b, x, y, z, w, h, d, n, c1, c2) { const along = w > d, l = (along ? w : d) / n; for (let i = 0; i < n; i++) b.box(along ? x - w / 2 + l * (i + 0.5) : x, y, along ? z : z - d / 2 + l * (i + 0.5), along ? l : w, h, along ? d : l, i % 2 ? c1 : c2); },
+  pallet(b) { const w = 0xc79557, d = 0xa87a42; for (const x of [-0.5, 0, 0.5]) b.box(x, 0, 0, 0.12, 0.1, 1.16, d); for (let i = 0; i < 6; i++) b.box(0, 0.1, -0.5 + i * 0.2, 1.14, 0.04, 0.15, w); },
+  bale(b, k) {
+    this.pallet(b); const y = 0.14, h = 0.84, r = b.rnd, strap = (c) => { for (const x of [-0.3, 0.3]) { b.box(x, y - 0.005, 0, 0.07, h + 0.015, 1.115, c); } };
+    if (k === 0) { for (let i = 0; i < 9; i++) { const q = 1.02 + r() * 0.07; b.box((r() - 0.5) * 0.03, y + i * h / 9, (r() - 0.5) * 0.03, q, h / 9, q, [0xe9dcc0, 0xd9b98a, 0xf3ede0, 0xc9a06c][Math.floor(r() * 4)]); } strap(0xd8433a); }
+    if (k === 1) { b.box(0, y, 0, 1.08, 0.1, 1.08, 0x23794a); for (const s of [-1, 1]) { b.box(s * 0.52, y, 0, 0.05, 0.5, 1.08, 0x2f9e58); b.box(0, y, s * 0.52, 1.08, 0.5, 0.05, 0x2f9e58); } for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const c = [0x4fae72, 0x7a5a2c, 0xbfe6dc, 0x3c8f5c][(i * 3 + j * 5) % 4], x = -0.375 + i * 0.25, z = -0.375 + j * 0.25; b.cyl(x, y + 0.1, z, 0.1, 0.1, 0.42, 6, c, 4); b.cyl(x, y + 0.52, z, 0.1, 0.04, 0.14, 6, c, 4, true); b.cyl(x, y + 0.66, z, 0.04, 0.04, 0.18, 5, c, 4); } }
+    if (k === 2) { const C = [0xf3b321, 0xffffff, 0x6cc4e8, 0xf08a3c, 0xe85d75, 0xb7dd6a]; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let l = 0; l < 3; l++) if (i % 3 === 0 || j % 3 === 0 || l === 2) b.box(-0.405 + i * 0.27, y + l * h / 3, -0.405 + j * 0.27, 0.25 + r() * 0.05, h / 3 - 0.01 + (l < 2 ? 0.01 : 0), 0.25 + r() * 0.05, C[Math.floor(r() * 6)]); b.box(0, y, 0, 0.98, h - 0.03, 0.98, 0xd99a1a); strap(0xf3b321); }
+    if (k === 3) { for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let l = 0; l < 3; l++) if (i !== 1 || j !== 1 || l === 2) b.box(-0.36 + i * 0.36, y + l * h / 3, -0.36 + j * 0.36, 0.33 + r() * 0.05, h / 3 - 0.005, 0.33 + r() * 0.05, [0xaeb8c2, 0x8f9aa6, 0xc9d2da, 0xb0584a, 0x5c86b8][Math.floor(r() * 5)], 4); strap(0x3479d1); }
+    if (k === 4) { for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { b.box(s * 0.53, y + i * 0.24, 0, 0.05, 0.2, 1.1, 0x9a6a3c); b.box(0, y + i * 0.24, s * 0.53, 1.1, 0.2, 0.05, 0xa87544); } b.box(0, y, 0, 1, 0.6, 1, 0x5b3d22); for (let i = 0; i < 16; i++) b.ball((r() - 0.5) * 0.8, y + 0.6 + r() * 0.08, (r() - 0.5) * 0.8, 0.13 + r() * 0.05, 5, [0x6fae3c, 0xd8433a, 0xf08a2c, 0x8a5a33, 0xf3d04a, 0x4f8a34][i % 6]); b.box(0, y + 0.6, 0, 0.5, 0.235, 0.5, 0x5f9a3c, 5); }
+    if (k === 5) { b.box(-0.25, y, -0.24, 0.54, 0.84, 0.56, 0xf1f3f5); b.cyl(-0.25, y + 0.42, 0.045, 0.001, 0.001, 0.001, 3, 0xffffff); b.at(-0.25, y + 0.4, 0.05, 0, () => { for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, c = (i + 1) / 12 * TAU; b.tri([0, 0, 0], [Math.cos(a) * 0.18, Math.sin(a) * 0.18, 0], [Math.cos(c) * 0.18, Math.sin(c) * 0.18, 0], 0x4a5a6c, 4, 0); } }); b.box(0.3, y, -0.2, 0.46, 0.5, 0.6, 0x3a4048); b.box(0.3, y + 0.5, -0.2, 0.46, 0.34, 0.6, 0xc9ced6); b.box(0.3, y + 0.08, 0.105, 0.38, 0.34, 0.02, 0x6fd0ff, 6); b.box(-0.2, y, 0.32, 0.6, 0.36, 0.4, 0x5a626e); b.box(-0.2, y + 0.36, 0.32, 0.6, 0.48, 0.4, 0xe3d9c4); b.box(0.32, y, 0.36, 0.4, 0.84, 0.32, 0x8a56c9); strap(0x6d3fb0); }
+  },
+  baleIcon(b, k) { const y = 0.985; Atlas.flat(b, 0, y + 0.004, 0, 0.36, k); for (let i = 0; i < 4; i++) { const a = i * H, s = Math.sin(a), c = Math.cos(a), f = 0.562; Atlas.quad(b, [s * f, 0.52, c * f], [c * 0.26, 0, -s * 0.26], [0, -0.26, 0], k); } },
+  forkBody(b) {
+    const dark = 0x2a2f36, own = [1, 1, 1]; b.box(0, 0.2, -0.75, 1.06, 0.3, 1.7, own, 7); b.box(0, 0.16, -0.7, 0.9, 0.06, 1.7, dark); b.frustum(0, 0.24, -1.62, 1.08, 0.62, 0.5, 1, 0.42, own, 7); b.box(0, 0.36, -1.88, 0.8, 0.2, 0.04, dark); b.frustum(0, 0.5, -1.05, 1, 0.34, 0.8, 0.9, 0.72, own, 7); b.box(0, 0.5, -0.36, 0.98, 0.05, 0.62, dark); b.frustum(0, 0.5, -0.02, 0.98, 0.44, 0.2, 0.8, 0.12, own, 7);
+    b.box(0, 0.84, -0.98, 0.5, 0.1, 0.46, dark); b.box(0, 0.92, -1.18, 0.5, 0.42, 0.1, dark); b.beam([0, 0.9, -0.08], [0, 1.1, -0.3], 0.025, dark, 4); b.at(0, 1.1, -0.31, 0, () => { for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, c = (i + 1) / 10 * TAU, P = g => [Math.cos(g) * 0.17, Math.sin(g) * 0.1, Math.sin(g) * 0.13]; b.beam(P(a), P(c), 0.018, dark); } });
+    for (const s of [-1, 1]) { b.beam([s * 0.45, 0.5, 0.05], [s * 0.42, 1.98, -0.2], 0.035, dark, 4); b.beam([s * 0.45, 0.8, -1.4], [s * 0.42, 1.98, -1.2], 0.035, dark, 4); b.beam([s * 0.42, 1.98, -0.2], [s * 0.42, 1.98, -1.2], 0.035, dark, 4); b.box(s * 0.4, 0.62, 0.1, 0.16, 0.12, 0.05, 0xfff2c4, 2); b.box(s * 0.42, 0.62, -1.88, 0.12, 0.1, 0.03, 0xe8433a, 2); b.glow(s * 0.4, 0.68, 0.3, 1.6, 0xfff0c0); }
+    for (let i = 0; i < 6; i++) b.beam([-0.42, 1.98, -0.25 - i * 0.18], [0.42, 1.98, -0.25 - i * 0.18], 0.022, dark, 4); for (const s of [-1, 1]) b.beam([s * 0.34, 0.1, 0.3], [s * 0.34, 2.02, 0.3], 0.045, 0x3a414b, 4); b.box(0, 1.95, 0.3, 0.76, 0.08, 0.1, 0x3a414b, 4);
+    // Driver with helmet and safety vest
+    b.box(0, 0.94, -0.92, 0.32, 0.4, 0.22, 0xf07a1c); b.box(0, 1.1, -0.92, 0.33, 0.05, 0.23, 0xf4f7c8, 2); for (const s of [-1, 1]) { b.beam([s * 0.19, 1.26, -0.9], [s * 0.15, 1.12, -0.42], 0.045, 0xf07a1c); b.beam([s * 0.1, 0.95, -0.85], [s * 0.12, 0.93, -0.5], 0.065, 0x2f4a78); b.beam([s * 0.12, 0.93, -0.5], [s * 0.12, 0.6, -0.42], 0.055, 0x2f4a78); } b.ball(0, 1.5, -0.9, 0.15, 8, 0xe8b48c); b.dome(0, 1.52, -0.91, 0.175, 0.16, 10, 0xffffff); b.box(0, 1.52, -0.76, 0.2, 0.025, 0.12, 0xffffff); for (const s of [-1, 1]) b.box(s * 0.055, 1.49, -0.765, 0.03, 0.04, 0.02, 0x222222);
+  },
+  mast(b) { for (const s of [-1, 1]) b.beam([s * 0.25, 0.12, 0.33], [s * 0.25, 1.95, 0.33], 0.035, 0x565f6b, 4); b.box(0, 1.86, 0.33, 0.56, 0.07, 0.07, 0x565f6b, 4); b.cyl(0, 0.2, 0.33, 0.035, 0.035, 1.6, 6, 0xd3dae0, 4); },
+  forks(b) { const c = 0x23272d; b.box(0, 0.03, 0.4, 0.8, 0.08, 0.05, c, 4); b.box(0, 0.36, 0.4, 0.8, 0.08, 0.05, c, 4); for (const x of [-0.38, -0.19, 0, 0.19, 0.38]) b.box(x, 0.1, 0.4, 0.035, 0.75, 0.04, c, 4); b.box(0, 0.83, 0.4, 0.8, 0.04, 0.04, c, 4); for (const s of [-1, 1]) { b.box(s * 0.25, 0.02, 0.45, 0.12, 0.42, 0.05, 0x4b535e, 4); b.box(s * 0.25, 0.015, 0.95, 0.12, 0.04, 1.05, 0x4b535e, 4); b.frustum(s * 0.25, 0.015, 1.5, 0.12, 0.03, 0.1, 0.08, 0.04, 0x4b535e, 4); } },
+  wheel(b, r, w) { const n = 14, P = (a, x, q) => [x, Math.sin(a) * q, Math.cos(a) * q]; for (let i = 0; i < n; i++) { const a = i / n * TAU, c = (i + 1) / n * TAU; b.quad(P(a, -w, r), P(c, -w, r), P(c, w, r), P(a, w, r), i % 2 ? 0x23262b : 0x2f3338, 0, 0); for (const s of [-1, 1]) { b.quad(P(a, s * w, r), P(c, s * w, r), P(c, s * w, r * 0.6), P(a, s * w, r * 0.6), 0x1f2226, 0, 0); b.tri([s * w * 1.05, 0, 0], P(a, s * w, r * 0.6), P(c, s * w, r * 0.6), i % 4 < 2 ? 0xe9edf0 : 0xb9c2ca, 4, 0); } } },
+  truck(b) {
+    const c = 0x2c6fb7, d = 0x2a2f36; b.box(0, 0.45, 0, 0.8, 0.22, 6.2, d); b.box(0, 0.8, -0.95, 2.5, 0.14, 4.2, 0x59616c); for (let i = 0; i < 14; i++) b.box(0, 0.94, -2.9 + i * 0.3, 2.4, 0.012, 0.27, i % 2 ? 0xb98a52 : 0xa97b45); b.box(0, 0.94, 1.1, 2.5, 1.1, 0.1, 0x59616c, 4); for (const s of [-1, 1]) { b.box(s * 1.25, 0.62, -0.95, 0.04, 0.2, 4.1, 0xe8e2d0); for (let i = 0; i < 5; i++) b.box(s * 1.275, 0.68, -2.7 + i * 0.86, 0.02, 0.1, 0.4, 0xe8433a, 2); }
+    b.frustum(0, 0.55, 2.25, 2.3, 0.75, 1.9, 2.3, 1.8, c); b.frustum(0, 1.3, 2.2, 2.3, 1, 1.75, 2.1, 1.35, c); b.box(0, 2.3, 2.1, 1.7, 0.1, 1.1, 0xffffff); b.quad([-1.02, 1.42, 3.11], [1.02, 1.42, 3.11], [0.95, 2.14, 2.93], [-0.95, 2.14, 2.93], 0x9fd0ec, 4, 0); for (const s of [-1, 1]) { b.quad([s * 1.155, 1.42, 2.9], [s * 1.155, 1.42, 1.75], [s * 1.075, 2.12, 1.8], [s * 1.075, 2.12, 2.74], 0x9fd0ec, 4, 0); b.box(s * 0.85, 0.72, 3.2, 0.4, 0.22, 0.06, 0xfff2c4, 2); b.glow(s * 0.85, 0.85, 3.4, 2.5, 0xfff0c0); b.box(s * 1.05, 0.62, -3.07, 0.3, 0.16, 0.04, 0xe8302a, 2); b.box(s * 1.32, 1.5, 3, 0.1, 0.4, 0.2, d); } b.box(0, 0.42, 3.2, 2.3, 0.24, 0.14, 0xe8edf0, 4); b.box(0, 0.75, 3.2, 1, 0.3, 0.04, d);
+    for (const z of [2.3, -1.7, -2.6]) for (const s of [-1, 1]) b.at(s * 1.02, 0.42, z, 0, () => this.wheel(b, 0.42, 0.16)); b.cyl(0.6, 2.4, 1.9, 0.08, 0.08, 0.14, 8, 0xffa21c, 2);
+  },
+  sweeper(b) { const g = 0x3fa35a, d = 0x2a2f36; b.box(0, 0.3, -0.3, 1.2, 0.7, 1.8, g); b.frustum(0, 1, -0.6, 1.2, 0.5, 1.2, 1, 0.9, 0xe8edf0); b.frustum(0, 0.9, 0.55, 1.1, 0.9, 0.7, 0.95, 0.5, 0x9fd0ec, 4); b.box(0, 1.8, 0.5, 1, 0.08, 0.6, g); b.box(0, 0.25, 0.7, 1.3, 0.2, 0.5, 0xf5b21d); this.stripes(b, 0, 0.55, -1.22, 1.2, 0.2, 0.04, 6, 0xd8302a, 0xffffff); for (const s of [-1, 1]) { b.at(s * 0.55, 0.26, -0.8, 0, () => this.wheel(b, 0.26, 0.1)); b.at(s * 0.55, 0.26, 0.4, 0, () => this.wheel(b, 0.26, 0.1)); b.box(s * 0.4, 0.5, 0.96, 0.2, 0.12, 0.04, 0xfff2c4, 2); } b.cyl(0, 1.88, 0.5, 0.09, 0.09, 0.14, 8, 0xffa21c, 2); },
+  brush(b) { b.cyl(0, 0.12, 0, 0.12, 0.12, 0.15, 8, 0x2a2f36); for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; b.beam([Math.cos(a) * 0.1, 0.16, Math.sin(a) * 0.1], [Math.cos(a) * 0.42, 0.02, Math.sin(a) * 0.42], 0.035, i % 2 ? 0xf5b21d : 0x3a414b); } },
+  hog(b, ball) {
+    const s = 0x5a3d26, t = 0xb08a5a, R = 0.24, cy = ball ? 0.24 : 0.2; b.ball(0, cy, ball ? 0 : -0.04, R, 10, s, 0, ball ? 1 : 0.85); for (let j = 0; j < 5; j++) for (let i = 0; i < 11; i++) { const l = (ball ? -0.9 : -0.1) + j * (ball ? 0.5 : 0.36), a = (i + j % 2 * 0.5) / 11 * TAU, d = [Math.cos(a) * Math.cos(l), Math.sin(l), Math.sin(a) * Math.cos(l)]; if (!ball && d[2] > 0.55 && l < 0.6) continue; const z0 = ball ? 0 : -0.04, u = [-Math.sin(a) * 0.035, 0, Math.cos(a) * 0.035], p = k => [d[0] * k, cy + d[1] * k * (ball ? 1 : 0.85), z0 + d[2] * k], q = p(R * 0.95), e = p(R + 0.11); b.tri([q[0] + u[0], q[1], q[2] + u[2]], [q[0] - u[0], q[1], q[2] - u[2]], [e[0], e[1] + 0.02, e[2] - (ball ? 0 : 0.05)], i % 2 ? t : 0x7a5636, 0, 0); b.tri([q[0], q[1] + 0.035, q[2]], [q[0], q[1] - 0.035, q[2]], [e[0], e[1] + 0.02, e[2] - (ball ? 0 : 0.05)], i % 2 ? t : 0x7a5636, 0, 0); }
+    if (!ball) { b.ball(0, 0.15, 0.17, 0.12, 8, 0xe2bd8e); b.frustum(0, 0.08, 0.27, 0.1, 0.09, 0.14, 0.05, 0.12, 0xe2bd8e); b.ball(0, 0.15, 0.35, 0.032, 6, 0x1c1410); for (const x of [-1, 1]) { b.ball(x * 0.06, 0.2, 0.26, 0.02, 5, 0x1c1410); b.ball(x * 0.09, 0.26, 0.16, 0.035, 5, 0xc99a68); for (const z of [-0.14, 0.1]) b.box(x * 0.1, 0, z, 0.06, 0.07, 0.09, 0xc99a68); } }
+  },
+  container(b, c, t) {
+    const col = [0xc24a3a, 0x2f6fae, 0x3f9160, 0xe08a2c][c], L = 4.2, W = 1.8, wall = shade(col, 0.86); b.at(0, 0, 0, t ? H : 0, () => { b.box(0, 0.08, 0, L - 0.1, 1.86, W - 0.1, wall); for (let i = 0; i < 13; i++) for (const s of [-1, 1]) b.box(-L / 2 + 0.3 + i * 0.3, 0.14, s * (W / 2 - 0.03), 0.14, 1.72, 0.06, col); for (let i = 0; i < 5; i++) for (const s of [-1, 1]) b.box(s * (L / 2 - 0.03), 0.14, -W / 2 + 0.3 + i * 0.3, 0.06, 1.72, 0.14, col); for (const y of [0, 1.9]) { for (const s of [-1, 1]) { b.box(0, y, s * (W / 2 - 0.05), L, 0.1, 0.1, shade(col, 0.7)); b.box(s * (L / 2 - 0.05), y, 0, 0.1, 0.1, W, shade(col, 0.7)); } } for (const s of [-1, 1]) for (const q of [-1, 1]) b.box(s * (L / 2 - 0.05), 0, q * (W / 2 - 0.05), 0.1, 2, 0.1, shade(col, 0.7)); b.box(0, 1.93, 0, L - 0.15, 0.03, W - 0.15, shade(col, 1.12)); for (let i = 0; i < 6; i++) b.box(-1.7 + i * 0.68, 1.95, 0, 0.1, 0.03, W - 0.25, col); });
+  }
+};
+
+/* ==================== 10. WORLD ==================== */
+const World = {
+  t: 0, m: {}, g: null, fx: [], night: 0, spin: 0,
+  mk: (fn, seed) => { const b = new Builder(seed || 5); fn(b); return GL.mesh(b); },
+  *build() {
+    Atlas.build(); const M = this.m; yield 0.15; M.bale = []; M.icon = []; for (let k = 0; k < 6; k++) { M.bale[k] = this.mk(b => Model.bale(b, k), 11 + k); M.icon[k] = this.mk(b => Model.baleIcon(b, k)); } yield 0.4;
+    M.body = this.mk(b => Model.forkBody(b)); M.mast = this.mk(b => Model.mast(b)); M.forks = this.mk(b => Model.forks(b)); M.w1 = this.mk(b => Model.wheel(b, 0.3, 0.1)); M.w2 = this.mk(b => Model.wheel(b, 0.23, 0.09)); M.beacon = this.mk(b => { b.cyl(0, 0, 0, 0.07, 0.06, 0.12, 8, 0xffa21c, 2); b.glow(0, 0.1, 0, 2.2, 0xffa21c); }); yield 0.6;
+    M.truck = this.mk(b => Model.truck(b)); M.sweep = this.mk(b => Model.sweeper(b)); M.brush = this.mk(b => Model.brush(b)); M.hog = this.mk(b => Model.hog(b)); M.ball = this.mk(b => Model.hog(b, true)); yield 0.75;
+    M.rotor = this.mk(b => { for (let i = 0; i < 3; i++) { const a = i / 3 * TAU, c = Math.cos(a), s = Math.sin(a); b.quad([-s * 0.25, c * 0.25, 0], [c * 1.6 - s * 0.35, s * 1.6 + c * 0.35, 0], [c * 8, s * 8, 0], [c * 1.2 + s * 0.12, s * 1.2 - c * 0.12, 0], 0xffffff, 0, 0); } b.ball(0, 0, 0, 0.45, 8, 0xffffff); });
+    M.cone = this.mk(b => { for (const [z, c, g] of [[-0.06, 0x7a4d05, 0.09], [0.06, 0xffd83a, 0]]) { const t = [[0, -g * 1.3], [0.55 + g, 0.62], [-0.55 - g, 0.62]], q = 0.22 + g, y0 = 0.6 - g, y1 = 1.15 + g; b.tri([t[0][0], t[0][1], z], [t[1][0], t[1][1] + 0, z], [t[2][0], t[2][1], z], c, 6, 0); if (g) b.quad([-0.64, 0.6, z], [0.64, 0.6, z], [0.64, 0.7, z], [-0.64, 0.7, z], c, 6, 0); b.quad([-q, y0, z], [q, y0, z], [q, y1, z], [-q, y1, z], c, 6, 0); } }); M.dot = this.mk(b => b.cyl(0, 0, 0, 0.1, 0.1, 0.02, 10, 0xffffff, 6)); M.spot = this.mk(b => { for (let i = 0; i < 24; i++) { const a = i / 24 * TAU, c = (i + 1) / 24 * TAU, P = (g, r) => [Math.cos(g) * r, 0.03, Math.sin(g) * r]; b.quad(P(a, 0.5), P(c, 0.5), P(c, 0.66), P(a, 0.66), i % 6 < 4 ? 0xffd83a : 0xffffff, 6, 0); } b.cyl(0, 0, 0, 0.16, 0.16, 0.03, 14, 0xffd83a, 6); }); M.arrow = this.mk(b => Atlas.flat(b, 0, 0.05, 0, 0.55, 7, Math.PI, 1)); M.ring = this.mk(b => { for (let i = 0; i < 4; i++) { const a = i * H; b.at(0, 0, 0, a, () => { b.box(0, 0.02, 0.95, 1.5, 0.05, 0.12, 0xffd83a, 6); }); } });
+    const burst = (n, col, sp, up, g, size, life) => this.mk(b => { for (let i = 0; i < n; i++) { const a = b.rnd() * TAU, v = sp * (0.5 + b.rnd()); b.spray(0, 0.2, 0, Math.cos(a) * v, up * (0.6 + b.rnd() * 0.8), Math.sin(a) * v, 1, life, g, size, Array.isArray(col) ? col[i % col.length] : col, 0); } }, 21);
+    M.fx = {dust: burst(18, 0xcfc4ae, 1.4, 0.7, -0.6, 0.3, 0.8), star: burst(26, [0xffe27a, 0xffffff, 0x8fe39a], 1.7, 3, -5, 0.16, 1), spark: burst(16, [0xffd05a, 0xfff2c4], 2.2, 2, -8, 0.1, 0.5), party: burst(90, [0xff5d5d, 0xffd23a, 0x5fd06a, 0x5ab4ff, 0xd58aff], 4, 7, -5, 0.24, 2.4)}; yield 0.9; this.load(DEMO); yield 1;
+  },
+  // Builds the yard of a level.
+  load(def) { if (this.def === def) return; this.def = def; [this.yard, this.marks].forEach(m => GL.free(m)); this.yard = this.mk(b => this.makeYard(b, def), 9); this.marks = this.mk(b => this.makeMarks(b, def)); this.fx = []; this.night = def.night || 0; },
+  // Marker for the place where the forklift drives to, with dots on the way.
+  goalItems(L, f) { const p = this.goal, M = this.m, k = 1 + Math.sin(this.t * 8) * 0.08; L.push({m: M.spot, M: M4.trs(p[0], 0.02, p[1], this.t, 0, 0, k)}); const W = [[f.x + Math.sin(f.a) * 1.5, f.z + Math.cos(f.a) * 1.5], ...(this.way || []), p]; let n = 0; for (let j = 1; j < W.length; j++) { const u = W[j - 1], v = W[j], d = Math.hypot(v[0] - u[0], v[1] - u[1]); for (let s = 0.6; s < d - (j === W.length - 1 ? 0.7 : 0) && n < 40; s += 0.65) { n++; L.push({m: M.dot, M: M4.trs(lerp(u[0], v[0], s / d), 0.02, lerp(u[1], v[1], s / d))}); } } },
+  makeYard(b, def) {
+    const [hx, hz] = def.s, T = def.tr || [], gap = (sx, z) => T.some(t => Math.sign(Math.sin(t.a)) === sx && Math.abs(z - t.z) < 1.9), R = b.rnd;
+    for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) b.flat(i * 24 + 12, -0.12, j * 24 + 12, 24, 24, shade(0x86ad58, 0.94 + (i * 5 + j * 3 & 3) * 0.03)); b.box(0, -0.4, 0, 2 * hx + 1, 0.38, 2 * hz + 1, 0x8d8f8c);
+    const nx = Math.round(hx / 1.5), nz = Math.round(hz / 1.5), wx = 2 * hx / nx, wz = 2 * hz / nz; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) b.flat(-hx + (i + 0.5) * wx, 0, -hz + (j + 0.5) * wz, wx - 0.05, wz - 0.05, shade(0xa9aba6, 0.95 + R() * 0.08));
+    for (const s of [-1, 1]) { b.flat(0, 0.012, s * (hz - 0.35), 2 * hx - 0.6, 0.1, 0xf5d04a); b.flat(s * (hx - 0.35), 0.012, 0, 0.1, 2 * hz - 0.6, 0xf5d04a); } for (let i = 0; i < 7; i++) { const x = (R() - 0.5) * hx * 1.6, z = (R() - 0.5) * hz * 1.6, a = R() * TAU, P = []; for (let k = 0; k < 7; k++) P.push([x + Math.cos(a + k * 0.16) * k * 0.6, z + Math.sin(a + k * 0.16) * k * 0.6]); if (P.every(p => Math.abs(p[0]) < hx - 0.6 && Math.abs(p[1]) < hz - 0.6)) { b.ribbon(P, 0.14, 0.008, 0x8b8d89); b.ribbon(P.map(p => [p[0] + 0.7 * Math.sin(a), p[1] - 0.7 * Math.cos(a)]), 0.14, 0.008, 0x8b8d89); } }
+    // Low walls near the viewer, a fence at the back
+    const wall = (x, z, w, d) => Model.stripes(b, x, 0, z, w, 0.36, d, Math.max(1, Math.round(Math.max(w, d) / 0.9)), 0xe9e6dc, 0xd8503f); wall(0, hz + 0.2, 2 * hx + 0.8, 0.3); for (const s of [-1, 1]) { const Z = [-hz]; T.filter(t => Math.sign(Math.sin(t.a)) === s).forEach(t => Z.push(t.z - 1.8, t.z + 1.8)); Z.push(hz); for (let i = 0; i < Z.length; i += 2) if (Z[i + 1] - Z[i] > 0.2) wall(s * (hx + 0.2), (Z[i] + Z[i + 1]) / 2, 0.3, Z[i + 1] - Z[i]); }
+    for (let x = -hx; x <= hx + 0.01; x += hx / Math.round(hx / 2)) b.box(x, 0, -hz - 0.25, 0.1, 1.5, 0.1, 0x4a5460, 4); for (const y of [0.3, 0.6, 0.9, 1.2, 1.45]) b.box(0, y, -hz - 0.25, 2 * hx, 0.04, 0.04, 0x6b7683, 4);
+    for (const t of T) { const s = Math.sign(Math.sin(t.a)); b.flat(s * (hx + 20), -0.02, t.z, 40, 4, 0x6f7276); for (let i = 0; i < 12; i++) b.flat(s * (hx + 3 + i * 3), 0, t.z, 1.4, 0.12, 0xf4f1e6); b.flat(t.x, 0.011, t.z, 7, 3.2, 0x8f9490); for (const q of [-1, 1]) b.flat(t.x, 0.014, t.z + q * 1.6, 7, 0.1, 0xffffff); }
+    for (const [k, x, z] of def.zo || []) { b.flat(x, 0.016, z, 1.9, 1.9, 0xffffff); b.flat(x, 0.022, z, 1.7, 1.7, KIND[k].c); }
+    for (const [x, z, t, c] of def.co || []) b.at(x, 0, z, 0, () => Model.container(b, c, t));
+    for (const [x, z, l, t] of def.ba || []) { const n = Math.max(1, Math.round(l / 1.5)); for (let i = 0; i < n; i++) { const u = -l / 2 + (i + 0.5) * l / n, X = t ? x : x + u, Z = t ? z + u : z, w = l / n - 0.05; b.frustum(X, 0, Z, t ? 0.5 : w, 0.3, t ? w : 0.5, t ? 0.3 : w, t ? w : 0.3, 0xd9d4c8); b.box(X, 0.3, Z, t ? 0.28 : w, 0.45, t ? w : 0.28, i % 2 ? 0xffffff : 0xd8503f); } }
+    for (const [x, z, r] of def.mud || []) { b.cyl(x, 0, z, r + 0.15, r, 0.012, 20, 0x6e5437); b.disc(x, 0.018, z, r * 0.8, 18, 0x7d6242, 3); for (let i = 0; i < 9; i++) { const a = R() * TAU; b.disc(x + Math.cos(a) * r, 0.015, z + Math.sin(a) * r, 0.2 + R() * 0.25, 8, 0x6e5437); } }
+    for (const q of def.be || []) b.at(q.x, 0, q.z, q.a, () => { b.box(0, 0, -2.5, 1.3, 0.12, 3.6, 0x4a5460); for (const s of [-1, 1]) { b.box(s * 0.68, 0, -2.5, 0.1, 0.4, 3.6, 0xf5b21d); b.box(s * 0.68, 0, 0, 0.06, 0.05, 1.4, 0xf5b21d); } for (let i = 0; i < 12; i++) b.at(0, 0.1, -0.8 - i * 0.29, 0, () => { for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI, c = (k + 1) / 5 * Math.PI; b.quad([-0.6, Math.sin(a) * 0.06, Math.cos(a) * 0.06], [-0.6, Math.sin(c) * 0.06, Math.cos(c) * 0.06], [0.6, Math.sin(c) * 0.06, Math.cos(c) * 0.06], [0.6, Math.sin(a) * 0.06, Math.cos(a) * 0.06], 0xaab4be, 4, 0); } }); b.box(0, 0, -3.7, 1.6, 1.7, 1.4, 0x3d8f5a); b.box(0, 0, -2.98, 1.26, 1.3, 0.06, 0x1d2228); Model.stripes(b, 0, 1.3, -2.97, 1.6, 0.22, 0.08, 7, 0x22272d, 0xf5b21d); b.cyl(0.5, 1.7, -3.7, 0.09, 0.09, 0.16, 8, 0xffa21c, 2); b.glow(0.5, 1.8, -3.7, 2, 0xffa21c); });
+    // Recycling hall at the back
+    const W = 2 * hx + 8, z0 = -hz - 6; b.box(0, -0.1, z0 + 2.7, W, 0.09, 5.2, 0x9a9c98); b.box(0, 0, z0 - 3, W, 5.4, 6, 0xd9dcd6); for (let i = 0; i < W / 0.8; i++) b.box(-W / 2 + 0.4 + i * 0.8, 0.9, z0 + 0.02, 0.4, 4.4, 0.06, 0xc9cdc6); b.box(0, 0, z0 + 0.05, W, 0.9, 0.12, 0x3d8f5a); b.box(0, 5.4, z0 - 3, W + 0.6, 0.35, 6.5, 0x3d8f5a); for (let i = 0; i < 4; i++) { const x = -W / 2 + W * (i + 0.5) / 4; b.gable(x, 5.75, z0 - 3, W / 4 - 0.4, 1.1, 5.6, 0xb9c4c9, 'x', 0x8fa0a8); if (i !== 1) { b.box(x, 0, z0 + 0.1, 3.4, 3.2, 0.12, 0x5e6a76); for (let k = 0; k < 8; k++) b.box(x, 0.1 + k * 0.38, z0 + 0.17, 3.2, 0.3, 0.05, 0x8c98a4); Model.stripes(b, x, 3.2, z0 + 0.14, 3.8, 0.25, 0.14, 8, 0x22272d, 0xf5b21d); } else for (let k = 0; k < 4; k++) { b.box(x - 1.8 + k * 1.2, 1.4, z0 + 0.12, 0.9, 1.3, 0.05, 0x9fd0ec, 1); } b.lamp(x + 2.1, z0 + 0.5, 3.6, 0xffe2a0); }
+    // Heaps, silo, crane, trees and wind turbines around the yard
+    const ex = hx + 7; for (let q = 0; q < 3; q++) { const z = -hz + 3 + q * 6; if (gap(1, z) || T.some(t => Math.sin(t.a) > 0 && Math.abs(z - t.z) < 5)) continue; b.cyl(ex, -0.1, z, 2.6, 0.4, 2, 9, [0x9a7a52, 0x7c8792, 0x6f8f4a][q]); for (let i = 0; i < 34; i++) { const a = R() * TAU, r = R() * 2.3, y = 1.9 * (1 - r / 2.6); b.at(ex + Math.cos(a) * r, y - 0.08, z + Math.sin(a) * r, R() * 3, () => b.box(0, 0, 0, 0.25 + R() * 0.4, 0.18 + R() * 0.25, 0.25 + R() * 0.3, [0xd8433a, 0xf3b321, 0x3479d1, 0xe9dcc0, 0x8f9aa6, 0x2f9e58][Math.floor(R() * 6)])); } }
+    for (let i = 0; i < 26; i++) { const s = i % 2 ? 1 : -1, far = 10 + R() * 14, z = -hz - 2 + R() * (2 * hz + 12); if (s > 0) { if (!T.some(t => Math.sin(t.a) > 0 && Math.abs(z - t.z) < 4)) b.tree(hx + far + 3, z, 1.6 + R(), R() < 0.3 ? 0xc99a3c : undefined); } else if (!T.some(t => Math.sin(t.a) < 0 && Math.abs(z - t.z) < 3)) b.bush(-hx - 2 - R() * 12, z, 1.6 + R()); } for (let i = 0; i < 24; i++) b.pine(-40 + i * 3.6 + R() * 2, z0 - 9 - R() * 8, 2 + R() * 1.6); for (let i = 0; i < 12; i++) b.bush(-hx + R() * 2 * hx, hz + 1.6 + R() * 5, 1 + R());
+    for (const [x, z] of this.mills = [[-20, z0 - 26], [4, z0 - 34], [27, z0 - 24]]) b.cyl(x, 0, z, 0.55, 0.3, 17, 9, 0xf4f6f7); for (let i = 0; i < 9; i++) b.ball(-60 + i * 15, -6, z0 - 48 - (i % 3) * 5, 14, 9, shade(0x7fa468, 0.9 + (i % 4) * 0.05), 0, 0.8);
+  },
+  makeMarks(b, def) {
+    for (const [k, x, z] of def.zo || []) Atlas.flat(b, x, 0.03, z, 0.72, k, this.yaw || 0); Atlas.quad(b, [0, 3.4, -def.s[1] - 5.84], [1.3, 0, 0], [0, -1.3, 0], 6); const [hx, hz] = def.s; Atlas.flat(b, -hx * 0.45, 0.014, hz * 0.2, 0.5, 8); Atlas.flat(b, hx * 0.4, 0.014, -hz * 0.55, 0.5, 8);
+    if (def.hog) for (const p of def.hog) { const q = p[0]; Atlas.quad(b, [clamp(q[0], -hx + 1, hx - 1), 0.7, -hz - 0.18], [0.5, 0, 0], [0, -0.5, 0], 9); }
+  },
+  turnMarks(yaw) { if (this.yaw === yaw) return; this.yaw = yaw; if (!this.def) return; GL.free(this.marks); this.marks = this.mk(b => this.makeMarks(b, this.def)); },
+  burst(k, x, y, z) { this.fx.push({m: this.m.fx[k], M: M4.trs(x, y, z), age: 0}); if (this.fx.length > 14) this.fx.shift(); },
+  update(dt) { this.t += dt; for (const f of this.fx) f.age += dt; this.fx = this.fx.filter(f => f.age < 2.6); const g = this.g; if (g) { this.spin += g.f.v * dt; for (const it of g.items) if (it.tilt > 0) it.tilt = Math.max(0, it.tilt - dt * 2); } },
+  items(paint, guide) {
+    const M = this.m, g = this.g, t = this.t, L = [{m: this.yard}, {m: this.marks, decal: true}]; for (const [x, z] of this.mills) L.push({m: M.rotor, M: M4.trs(x, 17, z + 0.6, 0, 0, t * 0.7 + x)}); if (!g) return L; const f = g.f;
+    for (const it of g.items) {
+      let x = it.x, y = it.y + 0.02, z = it.z, rx = 0, rz = 0, ry = it.a; if (it.carried) { const s = Math.sin(f.a), c = Math.cos(f.a); x += c * it.ox + s * it.oz; z += -s * it.ox + c * it.oz; ry += it.ta || 0; rz = -f.sx * 0.26; rx = f.sz * 0.16; y += 0.04; } if (it.tilt > 0 && it.from) { const k = 1 - it.tilt; x = lerp(it.from.x, x, k); z = lerp(it.from.z, z, k); y = lerp(it.from.y, 0, k * k) + Math.sin(k * Math.PI) * 0.5; rz = it.tilt * -4; } if (it.push) { const k = smooth(it.push[2]); x += it.push[0] * k; z += it.push[1] * k; } if (it.slide > 0) { x -= Math.sin(it.sa) * it.slide * 2.6; z -= Math.cos(it.sa) * it.slide * 2.6; y += it.slide > 0.25 ? 0.16 : it.slide * 0.64; }
+      const T = M4.trs(x, y, z, ry, rx, rz); L.push({m: M.bale[it.k], M: T}, {m: M.icon[it.k], M: T, decal: true});
+    }
+    const F = M4.trs(f.x, 0.02, f.z, f.a, f.sz * 0.02, -f.sx * 0.03), at = (x, y, z, ry, rx) => M4.mul(F, M4.trs(x, y, z, ry, rx)); L.push({m: M.body, M: F, tint: paint}, {m: M.mast, M: at(0, f.h * 0.62, 0)}, {m: M.forks, M: at(0, f.h, 0)}, {m: M.beacon, M: at(0.3, 2.02, -1.1), off: t % 0.8 > 0.4}); for (const s of [-1, 1]) L.push({m: M.w1, M: at(s * 0.5, 0.3, 0, 0, this.spin / 0.3)}, {m: M.w2, M: at(s * 0.46, 0.23, -1.38, f.steer, this.spin / 0.23)});
+    for (const q of g.trucks) if (q.mode !== 'gone' && !(q.mode === 'wait')) L.push({m: M.truck, M: M4.trs(q.x + Math.sin(q.a) * q.off, 0.02 + (q.mode === 'out' || q.mode === 'in' ? Math.sin(t * 30) * 0.008 : 0), q.z + Math.cos(q.a) * q.off, q.a)});
+    for (const s of g.sweeps) { const S = M4.trs(s.x, 0.02, s.z, s.a); L.push({m: M.sweep, M: S}); for (const q of [-1, 1]) L.push({m: M.brush, M: M4.mul(S, M4.trs(q * 0.5, 0, 1.05, q * t * 7))}); }
+    for (const h of g.hogs) { const c = h.curl > 0; L.push({m: c ? M.ball : M.hog, M: M4.trs(h.x, c ? 0.02 : 0.02 + Math.abs(Math.sin((h.walk || 0) * 14)) * 0.03, h.z, h.a, c ? 0 : 0, c ? Math.sin(t * 22) * 0.06 : Math.sin((h.walk || 0) * 14) * 0.06, 1.5)}); }
+    if (guide) { const q = Sim.target(g); if (q) { const d = Math.hypot(q.x - f.x, q.z - f.z), a = Math.atan2(q.x - f.x, q.z - f.z); L.push({m: M.cone, M: M4.trs(q.x, q.y + 0.35 + Math.sin(t * 4) * 0.13, q.z, Cam.yaw, -0.45)}); if (f.load) L.push({m: M.ring, M: M4.trs(q.x, q.y, q.z, 0, 0, 0, 1 + Math.sin(t * 5) * 0.04)}); if (d > 3.2) L.push({m: M.arrow, M: M4.trs(f.x + Math.sin(a) * 2.5, 0, f.z + Math.cos(a) * 2.5, a), decal: true, tint: [1, 0.82, 0.15]}); } }
+    if (this.goal) this.goalItems(L, f); for (const q of this.fx) L.push(q); return L;
+  }
+};
+// Scene behind the title
+const DEMO = {n: ['', ''], s: [11, 7], st: [-1, 0, 0], it: [[0, -7, -4, 3], [2, -5, -4, 2], [1, -7, 2, 2], [3, 7, 3, 3], [5, 7, 5, 2], [4, 5, 4.6]], zo: [], tr: [{x: 5, z: -3.5, a: H, list: [{1: 6}]}], co: [[-8, 5.6, 0, 1]], hog: [[[-3, 5], [4, 6]]], par: 99};
+
+/* ==================== 11. CAMERA ==================== */
+const Cam = {
+  x: 0, y: 0, z: 0, yaw: 0, pitch: 0.95, dist: 30, fov: 0.6, eye: [0, 30, 30], at: [0, 0, 0], W: 1, H: 1,
+  apply() { const c = Math.cos(this.pitch); this.at = [this.x, this.y, this.z]; this.eye = [this.x + Math.sin(this.yaw) * c * this.dist, this.y + Math.sin(this.pitch) * this.dist, this.z + Math.cos(this.yaw) * c * this.dist]; },
+  follow(g, dt, now) {
+    const f = g.f, T = Math.tan(this.fov / 2), asp = this.W / this.H, tall = asp < 1, k = now ? 1 : 1 - Math.exp(-dt * 3.2);
+    if (g.opt.control === 'wheel') { const a = f.a + Math.PI; let d = wrap(a - this.yaw); this.yaw = now ? a : this.yaw + d * (1 - Math.exp(-dt * 4)); const s = Math.sin(this.yaw), c = Math.cos(this.yaw); this.x = lerp(this.x, f.x - s * 1.6, now ? 1 : 1 - Math.exp(-dt * 9)); this.z = lerp(this.z, f.z - c * 1.6, now ? 1 : 1 - Math.exp(-dt * 9)); this.y = 0.8; this.pitch = 0.68; this.dist = tall ? 13 : 10.5; this.apply(); return; }
+    this.yaw = tall ? -H : 0; this.pitch = 0.98; this.y = 0; const short = Math.min(this.W, this.H), span = clamp(short / 27, 11.5, 2 * g.hz + 2.4), sp = Math.sin(this.pitch); this.dist = tall ? Math.max(span / (2 * T * asp), 14) : span * sp / (2 * T); const vis = tall ? [2 * T * this.dist / sp * 0.9, span * 0.86] : [span * asp * sp * 0.84, span * 0.92], X = Math.max(0, g.hx + (tall ? 3.4 : 1.6) - vis[0] / 2), Z = Math.max(0, g.hz + 1.2 - vis[1] / 2), la = clamp(this.dist / 30, 0.4, 1) * 0.45, tx = clamp(f.x + Math.sin(f.a) * (1 + f.v * la), -X, X) + (tall ? -0.6 : 0), tz = clamp(f.z + Math.cos(f.a) * (1 + f.v * la), -Z, Z) + (tall ? 0 : 0.2); this.x = lerp(this.x, tx, k); this.z = lerp(this.z, tz, k); this.apply();
+  }
+};
+
+/* ==================== 12. SOUND ==================== */
+const Sfx = {
+  on: true, ctx: null, eng: null,
+  tone(f, d, type, v, to, at) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + (at || 0); o.type = type || 'sine'; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v || 0.1, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + d + 0.03); },
+  noise(d, f, v, at) { const c = this.ctx, n = Math.floor(c.sampleRate * d), b = c.createBuffer(1, n, c.sampleRate), a = b.getChannelData(0); for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2); const s = c.createBufferSource(), q = c.createBiquadFilter(), g = c.createGain(); s.buffer = b; q.type = 'lowpass'; q.frequency.value = f; g.gain.value = v; s.connect(q); q.connect(g); g.connect(c.destination); s.start(c.currentTime + (at || 0)); },
+  unlock() { if (this.ctx || !this.on) return; const A = window.AudioContext || window.webkitAudioContext; if (A) try { this.ctx = new A(); } catch (e) { this.ctx = null; } },
+  // Electric motor: one quiet tone that follows the speed.
+  motor(v, lift, run) { if (!this.ctx) return; try { if (!this.eng) { const c = this.ctx, o = c.createOscillator(), q = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; q.type = 'lowpass'; q.frequency.value = 420; g.gain.value = 0; o.connect(q); q.connect(g); g.connect(c.destination); o.start(); this.eng = {o, g}; } const t = this.ctx.currentTime, s = Math.abs(v); this.eng.o.frequency.setTargetAtTime(48 + s * 26 + lift * 45, t, 0.06); this.eng.g.gain.setTargetAtTime(run && this.on && !document.hidden ? 0.012 + Math.min(s, 4) * 0.007 + lift * 0.02 : 0, t, 0.08); } catch (e) { /* optional */ } },
+  play(k) { if (!this.on || !this.ctx || document.hidden) return; try { if (this.ctx.state === 'suspended') this.ctx.resume(); ({
+    tap: () => this.tone(620, 0.05, 'triangle', 0.04), pick: () => { this.noise(0.08, 900, 0.3); this.tone(160, 0.12, 'square', 0.03, 240); }, down: () => { this.noise(0.12, 700, 0.45); this.tone(110, 0.14, 'sine', 0.16, 70); }, good: () => [660, 880].forEach((f, i) => this.tone(f, 0.16, 'triangle', 0.08, 0, i * 0.07)), perfect: () => [660, 880, 1320].forEach((f, i) => this.tone(f, 0.2, 'triangle', 0.08, 0, i * 0.07)),
+    no: () => { this.tone(190, 0.12, 'square', 0.035); this.tone(150, 0.18, 'square', 0.035, 0, 0.13); }, bump: () => { this.noise(0.16, 1500, 0.55); this.tone(90, 0.16, 'sine', 0.2, 55); }, fall: () => { [0, 0.12, 0.2, 0.33].forEach((t, i) => this.noise(0.12, 2200 - i * 300, 0.5 - i * 0.08, t)); }, hog: () => [1250, 1500, 1300].forEach((f, i) => this.tone(f, 0.07, 'sine', 0.06, f * 1.3, i * 0.09)), beep: () => this.tone(980, 0.16, 'square', 0.012),
+    horn: () => { for (const f of [370, 466]) this.tone(f, 0.32, 'square', 0.04); }, big: () => { for (const f of [185, 233, 277]) this.tone(f, 0.7, 'sawtooth', 0.045); }, belt: () => this.tone(520, 0.1, 'triangle', 0.03, 700), win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone(f, i > 3 ? 0.6 : 0.2, 'triangle', 0.08, 0, [0, 0.13, 0.26, 0.39, 0.62, 0.75][i])), star: () => this.tone(1047, 0.3, 'triangle', 0.08, 1400)
+  }[k] || (() => {}))(); } catch (e) { /* sound is optional */ } }
+};
+</script>
+<script id="ui">
+/* ==================== 13. TEXT ==================== */
+const TEXT = {
+  de: {
+    sub: 'Der Recyclinghof braucht einen Profi am Stapler', play: 'Spielen', shift: 'Freie Schicht', shiftN: '3 Minuten, so viele Ballen wie möglich', help: 'Anleitung', settings: 'Einstellungen', hub: 'Zum GameHub', close: 'Schließen', ok: 'Weiter', levels: 'Aufträge', level: 'Auftrag {n}', locked: 'Gesperrt', back: 'Zurück', best: 'Rekord {n}',
+    drop: 'Absetzen', horn: 'Hupe', up: 'Heben', down: 'Senken', pause: 'Pause', resume: 'Weiterfahren', again: 'Nochmal', menu: 'Hauptmenü', next: 'Nächster Auftrag', list: 'Aufträge', go: 'Los!',
+    h_drive: 'Auf den Ballen mit dem gelben Pfeil tippen.', h_wheel: 'Links lenken, rechts Gas geben.', gas: 'Vor', rev: 'Zurück', h_pick: 'Auf den Ballen mit dem gelben Pfeil tippen.', h_carry: '{k}: Auf das passende Feld tippen.', h_truck: '{k}: Auf den Laster tippen.', w_pick: 'Zum Ballen mit dem gelben Pfeil fahren.', w_carry: '{k}: Zum passenden Feld fahren.', w_truck: '{k}: Zum Laster fahren.', h_drop: 'Jetzt absetzen!', h_wait: 'Der nächste Laster kommt gleich.', h_belt: 'Das Fließband liefert Nachschub.', h_lift: 'Gabel unter die Palette fahren, dann heben.', h_low: 'Gabel höher heben.',
+    wrong: 'Falsch! Hier gehört {k} hin.', wrongT: 'Der Laster lädt gerade etwas anderes.', full: 'Hier ist kein Platz mehr.', closer: 'Noch näher heran.', higher: 'Die Gabel muss höher.', nospace: 'Hier ist kein Platz.', fall: 'Heruntergefallen! Kurven langsamer fahren. −50', hog: 'Igel erschreckt! −50', way: 'Platz machen! Der Laster kommt.', truck: 'Laster voll. Gute Fahrt!', stackfull: 'Stapel voll! +200', perfect: 'Perfekt!', good: 'Gut!', okay: 'Etwas schief.', streak: 'Serie ×{n}',
+    done: 'Auftrag erledigt!', shiftDone: 'Feierabend!', g1: 'Alle Ballen am richtigen Platz', g2: 'In {n} Sekunden fertig (Sie: {t})', g3: 'Genau gestapelt, nichts gefallen, kein Igel erschreckt', acc: 'Genauigkeit {n} %', points: '{n} Punkte', bales: '{n} Ballen sortiert', record: 'Neuer Rekord!', newPaint: 'Neue Farbe für den Stapler!',
+    lang: 'Sprache', control: 'Steuerung', easy: 'Antippen', wheel: 'Selbst lenken', easyN: 'Ansicht von oben. Sie tippen auf eine Stelle, und der Stapler fährt dorthin.', wheelN: 'Ansicht von hinten. Sie lenken mit dem Lenkrad und fahren mit zwei Pedalen.', fork: 'Gabel', auto: 'Automatisch', hand: 'Von Hand', autoN: 'Die Gabel hebt sich selbst auf die richtige Höhe.', handN: 'Sie heben und senken die Gabel mit zwei Tasten.', gfx: 'Grafik', low: 'Niedrig', medium: 'Mittel', high: 'Hoch', side: 'Tasten', right: 'Rechts', left: 'Links', sound: 'Ton', guide: 'Pfeile und Hinweise zeigen', paint: 'Farbe des Staplers', stars: '{n} Sterne', nogl: 'Dieses Spiel braucht WebGL. Ihr Browser unterstützt es nicht.', load: 'Der Akku wird geladen …',
+    text: [['Ziel', 'Bringen Sie jeden Ballen zum Feld mit der gleichen Farbe und dem gleichen Bild, oder auf den Laster.'], ['Fahren', 'Tippen Sie auf eine Stelle im Hof. Der Stapler fährt zur gelben Markierung. Sie können den Finger auch liegen lassen und ziehen. Um Hindernisse fährt er herum. Ein Tipp auf den Stapler hält ihn an. In den Einstellungen gibt es auch ein Lenkrad mit Pedalen.'], ['Aufnehmen', 'Tippen Sie auf den Ballen. Der Stapler nimmt ihn auf. Von einem Stapel nehmen Sie immer den obersten.'], ['Absetzen', 'Tippen Sie auf „Absetzen“, wenn der Ballen über dem gelben Rahmen ist. Je genauer, desto mehr Punkte. Mehrere genaue Ballen hintereinander geben eine Serie.'], ['Vorsicht', 'Schnelle Kurven und Stöße bringen die Ladung ins Wanken. Glas wackelt am stärksten. In Pfützen fahren Sie langsamer.'], ['Igel', 'Igel haben Vorrang. Wenn Sie schnell heranfahren, rollen sie sich ein.'], ['Sterne', 'Es gibt drei Sterne: fertig, schnell und sauber. Sterne schalten neue Farben frei.'], ['Tastatur', 'Pfeiltasten oder WASD fahren. Leertaste setzt ab. Q und E bewegen die Gabel. H hupt.']]
+  },
+  en: {
+    sub: 'The recycling yard needs a pro on the forklift', play: 'Play', shift: 'Free shift', shiftN: '3 minutes, as many bales as possible', help: 'How to play', settings: 'Settings', hub: 'To the GameHub', close: 'Close', ok: 'Continue', levels: 'Jobs', level: 'Job {n}', locked: 'Locked', back: 'Back', best: 'Best {n}',
+    drop: 'Put down', horn: 'Horn', up: 'Lift', down: 'Lower', pause: 'Pause', resume: 'Keep driving', again: 'Again', menu: 'Main menu', next: 'Next job', list: 'Jobs', go: 'Go!',
+    h_drive: 'Tap the bale with the yellow arrow.', h_wheel: 'Steer on the left, drive on the right.', gas: 'Go', rev: 'Reverse', h_pick: 'Tap the bale with the yellow arrow.', h_carry: '{k}: Tap the matching field.', h_truck: '{k}: Tap the truck.', w_pick: 'Drive to the bale with the yellow arrow.', w_carry: '{k}: Drive to the matching field.', w_truck: '{k}: Drive to the truck.', h_drop: 'Put it down now!', h_wait: 'The next truck comes soon.', h_belt: 'The conveyor brings more.', h_lift: 'Drive the fork under the pallet, then lift.', h_low: 'Lift the fork higher.',
+    wrong: 'Wrong! This is the place for {k}.', wrongT: 'The truck takes something else now.', full: 'There is no more space here.', closer: 'A little closer.', higher: 'The fork must be higher.', nospace: 'There is no space here.', fall: 'It fell down! Drive slower in curves. −50', hog: 'You scared a hedgehog! −50', way: 'Make way! The truck is coming.', truck: 'Truck full. Have a good trip!', stackfull: 'Stack full! +200', perfect: 'Perfect!', good: 'Good!', okay: 'A bit crooked.', streak: 'Streak ×{n}',
+    done: 'Job done!', shiftDone: 'End of shift!', g1: 'All bales in the right place', g2: 'Done in {n} seconds (you: {t})', g3: 'Stacked precisely, nothing fell, no hedgehog scared', acc: 'Precision {n} %', points: '{n} points', bales: '{n} bales sorted', record: 'New record!', newPaint: 'New paint for the forklift!',
+    lang: 'Language', control: 'Controls', easy: 'Tap', wheel: 'Steer', easyN: 'View from above. You tap a place, and the forklift drives there.', wheelN: 'View from behind. You steer with the wheel and drive with two pedals.', fork: 'Fork', auto: 'Automatic', hand: 'By hand', autoN: 'The fork moves to the right height by itself.', handN: 'You lift and lower the fork with two buttons.', gfx: 'Graphics', low: 'Low', medium: 'Medium', high: 'High', side: 'Buttons', right: 'Right', left: 'Left', sound: 'Sound', guide: 'Show arrows and hints', paint: 'Forklift paint', stars: '{n} stars', nogl: 'This game needs WebGL. Your browser does not support it.', load: 'Charging the battery …',
+    text: [['Goal', 'Bring each bale to the field with the same color and picture, or onto the truck.'], ['Drive', 'Tap a place in the yard. The forklift drives to the yellow marker. You can also keep your finger down and drag. It drives around obstacles. Tap the forklift to stop it. In the settings, there is also a steering wheel with pedals.'], ['Pick up', 'Tap the bale. The forklift picks it up. From a stack, you always take the top one.'], ['Put down', 'Tap “Put down” when the bale is above the yellow frame. More precise means more points. Several precise bales in a row give a streak.'], ['Careful', 'Fast curves and bumps make the load wobble. Glass wobbles most. You drive slower in puddles.'], ['Hedgehogs', 'Hedgehogs have right of way. They curl up if you come close too fast.'], ['Stars', 'There are three stars: done, fast and clean. Stars unlock new paint.'], ['Keyboard', 'Arrow keys or WASD drive. Space puts down. Q and E move the fork. H is the horn.']]
+  }
+};
+
+/* ==================== 14. SETTINGS AND STORAGE ==================== */
+const $ = q => document.querySelector(q);
+const Settings = {lang: /^de/i.test(navigator.language || '') ? 'de' : 'en', control: 'easy', fork: 'auto', gfx: 'medium', side: 'right', sound: true, guide: true, paint: 0};
+const CHOICES = {lang: ['de', 'en'], control: ['easy', 'wheel'], fork: ['auto', 'hand'], gfx: ['low', 'medium', 'high'], side: ['right', 'left']};
+const Store = {
+  K: 'gamehub-wastefork-', get(k) { try { return JSON.parse(localStorage.getItem(this.K + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(this.K + k, JSON.stringify(v)); } catch (e) { /* storage is optional */ } }, prog: {lv: {}, shift: 0},
+  load() { const o = this.get('settings') || {}; for (const k in Settings) if (CHOICES[k] ? CHOICES[k].includes(o[k]) : typeof o[k] === typeof Settings[k]) Settings[k] = o[k]; const p = this.get('progress'); if (p && p.lv && typeof p.lv === 'object') this.prog = {lv: p.lv, shift: +p.shift || 0}; },
+  row: i => Store.prog.lv[i] || {s: [0, 0, 0], p: 0}, stars: () => Object.values(Store.prog.lv).reduce((a, l) => a + (l.s || []).reduce((x, y) => x + (y ? 1 : 0), 0), 0), open: i => i === 0 || !!Store.prog.lv[i - 1]
+};
+
+/* ==================== 15. SCREENS ==================== */
+const ICON = {x: 'M6 6l12 12M18 6L6 18', pause: 'M8 5v14M16 5v14', back: 'M15 5l-7 7 7 7', drop: 'M12 3v11M7 10l5 5 5-5M4 20h16', horn: 'M4 9v6h4l7 5V4L8 9zM18 9a4 4 0 0 1 0 6', up: 'M12 20V5M5 12l7-7 7 7', down: 'M12 4v15M5 12l7 7 7-7'};
+const UI = {
+  t(k, v) { let s = TEXT[Settings.lang][k]; if (s === undefined) s = k; if (v) for (const n in v) s = s.split('{' + n + '}').join(v[n]); return s; }, kind: k => KIND[k][Settings.lang],
+  svg: (d, s) => `<svg viewBox="0 0 24 24" width="${s || 24}" height="${s || 24}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`,
+  star: on => `<svg class="star${on ? ' on' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 6.600 7.200.8-5.400 4.800 1.500 7.100L12 17.700l-6.300 3.600 1.500-7.100L1.800 9.400 9 8.600z"/></svg>`,
+  screen(n) { document.body.dataset.screen = n; for (const k of ['title', 'levels', 'game']) $('#' + k).hidden = k !== n; this.modal(null); },
+  modal(h, cls) { const m = $('#modal'); if (!h) { m.hidden = true; m.innerHTML = ''; return; } m.className = cls || ''; m.innerHTML = `<div class="card" role="dialog" aria-modal="true">${h}</div>`; m.hidden = false; const f = m.querySelector('.go') || m.querySelector('button'); if (f) f.focus({preventScroll: true}); },
+  head(t) { return `<header><h2>${t}</h2><button class="ic" data-do="mclose" aria-label="${this.t('close')}">${this.svg(ICON.x)}</button></header>`; },
+  title() { Game.stop(); this.screen('title'); const hub = /\/games\//.test(location.pathname) ? `<a class="pill" href="../index.html">${this.t('hub')}</a>` : ''; $('#title').innerHTML = `<div class="brand"><h1>Waste<br>Fork</h1><p>${this.t('sub')}</p></div><nav><button class="go" data-do="levels">${this.t('play')}</button><button data-do="shift">${this.t('shift')}<small>${this.t('shiftN')}</small></button><div class="row"><button data-do="help">${this.t('help')}</button><button data-do="settings">${this.t('settings')}</button></div>${hub}</nav>`; },
+  levels() {
+    if (Game.g) Game.stop(); this.screen('levels'); const n = Store.stars(); $('#levels').innerHTML = `<div class="card"><header><button class="ic" data-do="title" aria-label="${this.t('back')}">${this.svg(ICON.back)}</button><h2>${this.t('levels')}</h2><b class="sum">${this.star(1)} ${n} / ${LEVELS.length * 3}</b></header><div class="body"><div class="grid">${LEVELS.map((l, i) => { const r = Store.row(i), o = Store.open(i); return `<button data-do="level" data-i="${i}" ${o ? '' : 'disabled'} aria-label="${this.t('level', {n: i + 1})}: ${l.n[Settings.lang === 'de' ? 0 : 1]}${o ? '' : ', ' + this.t('locked')}"><i>${i + 1}</i><span>${l.n[Settings.lang === 'de' ? 0 : 1]}</span><em>${o ? r.s.map(v => this.star(v)).join('') : '🔒'}</em></button>`; }).join('')}</div><h3>${this.t('paint')}</h3><div class="paint">${PAINT.map((p, i) => `<button data-do="paint" data-i="${i}" style="background:${p[0]}" aria-pressed="${Settings.paint === i}" ${n >= p[1] ? '' : 'disabled'} aria-label="${this.t('paint')} ${i + 1}">${n >= p[1] ? '' : `<small>${p[1]}★</small>`}</button>`).join('')}</div></div></div>`;
+  },
+  settings() {
+    const seg = (k, notes) => `<h3>${this.t(k)}</h3><div class="seg" role="group">${CHOICES[k].map(v => `<button data-opt="${k}" data-v="${v}" aria-pressed="${Settings[k] === v}">${k === 'lang' ? {de: 'Deutsch', en: 'English'}[v] : this.t(v)}</button>`).join('')}</div>${notes ? `<p class="note">${this.t(Settings[k] + 'N')}</p>` : ''}`, chk = k => `<label class="chk"><input type="checkbox" data-chk="${k}" ${Settings[k] ? 'checked' : ''}><span>${this.t(k)}</span></label>`, sc = $('#modal .body'), y = sc ? sc.scrollTop : 0;
+    this.modal(this.head(this.t('settings')) + `<div class="body cols"><section>${seg('control', 1)}${seg('fork', 1)}${seg('side')}</section><section>${seg('lang')}${seg('gfx')}${chk('sound')}${chk('guide')}</section></div><footer><button class="go" data-do="mclose">${this.t('ok')}</button></footer>`, 'wide'); $('#modal .body').scrollTop = y;
+  },
+  help() { this.modal(this.head(this.t('help')) + `<div class="body help">${TEXT[Settings.lang].text.map(q => `<h3>${q[0]}</h3><p>${q[1]}</p>`).join('')}</div><footer><button class="go" data-do="mclose">${this.t('ok')}</button></footer>`, 'wide'); },
+  pause() { this.modal(`<h2>${this.t('pause')}</h2><div class="list"><button class="go" data-do="mclose">${this.t('resume')}</button><button data-do="again">${this.t('again')}</button><button data-do="help">${this.t('help')}</button><button data-do="settings">${this.t('settings')}</button><button data-do="levels">${this.t('list')}</button><button data-do="title">${this.t('menu')}</button></div>`); },
+  result(r) {
+    const g = Game.g, d = g.def, acc = Math.round(g.acc / Math.max(1, g.done) * 100), last = Game.i === LEVELS.length - 1; const line = (v, t) => `<li class="${v ? 'on' : ''}">${this.star(v)}<span>${t}</span></li>`;
+    this.modal(`<h2>${this.t(d.shift ? 'shiftDone' : 'done')}</h2>${d.shift ? `<p class="big">${this.t('bales', {n: g.done})}</p>` : `<ul class="goals">${line(1, this.t('g1'))}${line(r.s[1], this.t('g2', {n: d.par, t: Math.ceil(g.t)}))}${line(r.s[2], this.t('g3'))}</ul>`}<p class="pts"><b>${this.t('points', {n: g.score})}</b> · ${this.t('acc', {n: acc})}</p><p class="note">${r.rec ? `<b class="rec">${this.t('record')}</b>` : this.t('best', {n: r.best})}${r.paint ? ` · <b class="rec">${this.t('newPaint')}</b>` : ''}</p><footer><button data-do="levels">${this.t('list')}</button><button data-do="again" ${d.shift || last ? 'class="go"' : ''}>${this.t('again')}</button>${d.shift || last ? '' : `<button class="go" data-do="next">${this.t('next')}</button>`}</footer>`, 'stay');
+  },
+
+  /* ----- Display while driving ----- */
+  hud() {
+    const g = Game.g, need = {}; if (!g) return; for (const z of g.zones) if (z.list.length < z.n) need[z.k] = (need[z.k] || 0) + z.n - z.list.length; for (const t of g.trucks) if (t.mode !== 'gone') for (const k in t.need) if (t.need[k] > 0) need[k] = (need[k] || 0) + t.need[k]; const tr = {}; for (const t of g.trucks) for (const k in t.need) if (t.need[k] > 0) tr[k] = 1;
+    const chips = g.def.shift ? '' : Object.keys(need).map(k => `<span class="chip${g.f.load && g.f.load.k === +k ? ' now' : ''}"><img src="${Atlas.url[k]}" alt="${this.kind(k)}">${need[k]}${tr[k] ? this.svg('M2 7h12v9H2zM14 10h4l3 3v3h-7M6 19a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3M17 19a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3', 20) : ''}</span>`).join(''), left = g.def.shift ? Math.max(0, Math.ceil(g.def.shift - g.t)) : Math.floor(g.t), time = Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2);
+    const set = (q, h) => { const e = $(q); if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } }; set('#chips', chips); set('#clock', `<b class="${g.def.shift ? (left <= 15 ? 'hot' : '') : g.t > g.def.par ? 'late' : ''}">${time}</b><small>${g.def.shift ? '' : Math.floor(g.def.par / 60) + ':' + ('0' + g.def.par % 60).slice(-2) + ' ★'}</small>`); set('#score', this.t('points', {n: g.score})); const a = $('#act'), load = !!g.f.load; let ready = false; if (load && !g.f.put) { const s = Sim.support(g); ready = s.type !== 'ground' && s.ok && s.d < 0.62; } a.classList.toggle('ready', ready); set('#act', this.svg(load ? ICON.drop : ICON.horn, 34) + `<span>${this.t(load ? 'drop' : 'horn')}</span>`); a.classList.toggle('load', load); set('#hint', Game.hint(ready));
+  },
+  toast(s, c) { const d = document.createElement('p'); d.textContent = s; d.className = c || ''; $('#toast').replaceChildren(d); clearTimeout(this.tt); this.tt = setTimeout(() => d.remove(), c === 'bad' ? 2300 : 1500); },
+  float(s, p, c) { const q = Game.project(p); if (!q) return; const d = document.createElement('b'); d.textContent = s; d.className = c || ''; d.style.left = clamp(q[0], 60, innerWidth - 60) + 'px'; d.style.top = clamp(q[1], 90, innerHeight - 60) + 'px'; $('#float').append(d); setTimeout(() => d.remove(), 1300); }
+};
+
+/* ==================== 16. GAME ==================== */
+const Game = {
+  g: null, i: 0, run: false, over: 0, demo: null, inp: {x: 0, z: 0, m: 0, gas: 0, turn: 0, lift: 0, act: false}, acc: 0, beep: 0,
+  start(i) { const def = i === 'shift' ? SHIFT : LEVELS[i]; this.i = i; this.g = Sim.make(def, {control: Settings.control, fork: Settings.fork, seed: Date.now() & 0xffffff}); World.load(def); World.g = this.g; World.spin = 0; this.run = true; this.over = 0; this.acc = 0; this.clear(); UI.screen('game'); $('#toast').innerHTML = ''; layout(); Cam.follow(this.g, 0, true); UI.hud(); UI.toast(def.n[Settings.lang === 'de' ? 0 : 1], 'name'); },
+  stop() { this.run = false; this.g = null; this.clear(); Sfx.motor(0, 0, false); if (World.m.yard !== 0) { World.load(DEMO); this.demo = Sim.make(DEMO, {seed: 1}); World.g = this.demo; layout(); } },
+  clear() { Object.assign(this.inp, {x: 0, z: 0, m: 0, gas: 0, turn: 0, lift: 0, act: false}); Goal.end(); Wheel.end(); Keys.down.clear(); },
+  project(p) { const f = norm([0, 1, 2].map(k => Cam.at[k] - Cam.eye[k])), r = norm(cross(f, [0, 1, 0])), u = cross(r, f), d = [0, 1, 2].map(k => p[k] - Cam.eye[k]), z = dot(d, f), h = Math.tan(Cam.fov / 2) * z; return z < 1 ? null : [(dot(d, r) / (h * Cam.W / Cam.H) + 1) * Cam.W / 2, (1 - dot(d, u) / h) * Cam.H / 2]; },
+  input(dt) {
+    const k = Keys.down, q = (...a) => a.some(c => k.has(c)) ? 1 : 0; let x = q('ArrowRight', 'KeyD') - q('ArrowLeft', 'KeyA'), y = q('ArrowDown', 'KeyS') - q('ArrowUp', 'KeyW'), m = Math.min(1, Math.hypot(x, y)); if (m) { x /= Math.hypot(x, y); y /= Math.hypot(x, y); } 
+    const i = this.inp; i.gas = clamp(-y * m * 1.25, -1, 1); i.turn = clamp(x * m * 1.15, -1, 1); if (Math.abs(i.gas) < 0.14) i.gas = 0; const c = Math.cos(Cam.yaw), s = Math.sin(Cam.yaw); i.x = c * x + s * y; i.z = -s * x + c * y; i.m = m; i.fwd = false; if (Settings.control === 'wheel') { if (!m) { i.gas = Wheel.gas; i.turn = Wheel.turn; } } else if (m) Goal.end(); else Goal.input(i, dt); i.lift = q('KeyE', 'up') - q('KeyQ', 'down');
+  },
+  hint(ready) {
+    const g = this.g, f = g.f; if (!Settings.guide || this.over) return ''; if (ready) return UI.t('h_drop'); if (f.load) { const k = f.load.k, tr = g.trucks.some(t => t.need[k] > 0 && t.mode === 'stay'), zo = g.zones.some(z => z.k === k && z.list.length < z.n); const w = g.opt.control === 'wheel' ? 'w_' : 'h_'; return !tr && !zo ? UI.t('h_wait') : UI.t(w + (tr && !zo ? 'truck' : 'carry'), {k: UI.kind(k)}); }
+    if (g.done > 2 && !g.def.shift) return ''; if (!f.moved) return UI.t(g.opt.control === 'wheel' ? 'h_wheel' : 'h_drive'); if (!Sim.target(g)) return g.belts.length ? UI.t('h_belt') : g.trucks.length ? UI.t('h_wait') : ''; return g.done < 3 && !g.def.shift ? UI.t(g.opt.fork === 'hand' ? 'h_lift' : g.opt.control === 'wheel' ? 'w_pick' : 'h_pick') : '';
+  },
+  action() { const g = this.g; if (!g || !this.run || !$('#modal').hidden) return; if (g.f.load) { this.inp.act = true; } else { Sfx.play('horn'); for (const h of g.hogs) if (Math.hypot(h.x - g.f.x, h.z - g.f.z) < 6) h.curl = Math.max(h.curl, 0.5); } },
+  events() {
+    const g = this.g, f = g.f, E = g.ev; g.ev = [];
+    for (const e of E) {
+      const p = e.it ? [e.it.x, e.it.y + 1, e.it.z] : [f.x, 1.5, f.z];
+      if (e.type === 'pick') { Sfx.play('pick'); World.burst('dust', p[0], 0, p[2]); } else if (e.type === 'down') { Sfx.play('down'); World.burst('dust', p[0], 0, p[2]); }
+      else if (e.type === 'done') { Sfx.play('down'); setTimeout(() => Sfx.play(e.acc >= 0.8 ? 'perfect' : 'good'), 90); World.burst('dust', p[0], e.y, p[2]); if (e.acc >= 0.8) World.burst('star', p[0], e.y + 0.8, p[2]); UI.float('+' + e.pts, p, e.acc >= 0.8 ? 'top' : ''); UI.toast(UI.t(e.acc >= 0.8 ? 'perfect' : e.acc >= 0.5 ? 'good' : 'okay') + (e.streak > 1 ? ' ' + UI.t('streak', {n: e.streak}) : ''), 'fine'); }
+      else if (e.type === 'fall') { Sfx.play('fall'); World.burst('dust', p[0], 0, p[2]); UI.toast(UI.t('fall'), 'bad'); } else if (e.type === 'bump') { Sfx.play('bump'); World.burst('spark', f.x + Math.sin(f.a) * 0.6, 0.6, f.z + Math.cos(f.a) * 0.6); } else if (e.type === 'hog') { Sfx.play('hog'); UI.toast(UI.t('hog'), 'bad'); }
+      else if (e.type === 'wrong') { Sfx.play('no'); UI.toast(e.zk === undefined ? UI.t('wrongT') : UI.t('wrong', {k: UI.kind(e.zk)}), 'bad'); } else if (['closer', 'higher', 'nospace'].includes(e.type)) { if (this.lastMsg !== e.type || World.t - this.msgT > 1.5) { Sfx.play('no'); UI.toast(UI.t(e.type)); this.lastMsg = e.type; this.msgT = World.t; } }
+      else if (e.type === 'full') { if (e.x === undefined) { Sfx.play('no'); UI.toast(UI.t('full')); } else { Sfx.play('win'); World.burst('party', e.x, 2, e.z); UI.toast(UI.t('stackfull'), 'fine'); } } else if (e.type === 'truck') { setTimeout(() => Sfx.play('big'), 700); UI.toast(UI.t('truck'), 'fine'); } else if (e.type === 'way') { Sfx.play('big'); UI.toast(UI.t('way')); } else if (e.type === 'arrive' || e.type === 'honk') Sfx.play('horn'); else if (e.type === 'belt') Sfx.play('belt'); else if (e.type === 'end') this.finish();
+    }
+  },
+  finish() {
+    const g = this.g, before = Store.stars(); this.over = 1; let r; if (g.def.shift) { r = {s: [1, 0, 0], rec: g.score > Store.prog.shift, best: Store.prog.shift}; if (r.rec) Store.prog.shift = g.score; } else { const s = Sim.stars(g).map(v => v ? 1 : 0), o = Store.row(this.i); r = {s, rec: g.score > o.p, best: o.p}; Store.prog.lv[this.i] = {s: s.map((v, k) => v || o.s[k] ? 1 : 0), p: Math.max(o.p, g.score)}; }
+    Store.set('progress', Store.prog); const now = Store.stars(); r.paint = PAINT.some(p => p[1] > before && p[1] <= now); setTimeout(() => { Sfx.play('win'); World.burst('party', g.f.x, 2, g.f.z); }, 350); setTimeout(() => { if (this.g === g) { this.run = false; UI.result(r); } }, 1900);
+  },
+  update(dt) {
+    const g = this.g; if (!g) { const d = this.demo; if (d) { const t = World.t * 0.45; Sim.step(d, {x: Math.sin(t), z: Math.cos(t), m: 0.6}, dt); d.ev = []; d.over = false; } return; }
+    const live = this.run && $('#modal').hidden && !document.hidden; Sfx.motor(live ? g.f.v : 0, live && Math.abs(g.f.ht - g.f.h) > 0.04 ? 1 : 0, live); if (!live) return; this.input(dt); if (this.over) Object.assign(this.inp, {m: 0, gas: 0, turn: 0, lift: 0, act: false});
+    this.acc = Math.min(this.acc + dt, 0.1); while (this.acc >= 1 / 60) { this.acc -= 1 / 60; if (!g.over) { Sim.step(g, this.inp, 1 / 60); this.inp.act = false; } else { g.f.v *= 0.9; g.f.x += Math.sin(g.f.a) * g.f.v / 60; g.f.z += Math.cos(g.f.a) * g.f.v / 60; Sim.traffic(g, 1 / 60); } } if (g.ev.length) this.events(); if (g.f.v < -0.4) { this.beep -= dt; if (this.beep <= 0) { this.beep = 0.55; Sfx.play('beep'); } } else this.beep = 0.15;
+  }
+};
+
+/* ==================== 17. INPUT ==================== */
+const Keys = {down: new Set()};
+// Simple control: a place on the yard. The forklift drives there and stops.
+const Goal = {
+  id: null, p: null, s: null, item: null, ends: null, way: [], jam: 0, held: 0, wait: 0,
+  // Point of the yard below a screen position.
+  ground(px, py, y) { const f = norm([0, 1, 2].map(k => Cam.at[k] - Cam.eye[k])), r = norm(cross(f, [0, 1, 0])), u = cross(r, f), t = Math.tan(Cam.fov / 2), a = (px / Cam.W * 2 - 1) * t * Cam.W / Cam.H, b = (1 - py / Cam.H * 2) * t, d = norm([0, 1, 2].map(k => f[k] + r[k] * a + u[k] * b)); if (d[1] > -0.02) return null; const k = (y - Cam.eye[1]) / d[1]; return [Cam.eye[0] + d[0] * k, Cam.eye[2] + d[2] * k]; },
+  // What is under the finger: a bale, a truck place, a field or just the yard.
+  find() {
+    const g = Game.g, [x, y] = this.s, f = g.f, old = this.p; this.item = null; this.ends = null; if (!f.load) { let best = 46; for (const it of g.items) { if (it.done || it.carried || it.slide || !Sim.top(g, it)) continue; const q = Game.project([it.x, it.y + 0.55, it.z]), d = q ? Math.hypot(q[0] - x, q[1] - y) : 999; if (d < best) { best = d; this.item = it; } } }
+    const around = (px, pz, r) => { const E = []; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, ex = px + Math.sin(a) * r, ez = pz + Math.cos(a) * r; if (Math.abs(ex) < g.hx - 0.6 && Math.abs(ez) < g.hz - 0.6) E.push([ex, ez, i % 2 ? 0.8 : 0, px, pz]); } return E; };
+    if (this.item) { this.p = [this.item.x, this.item.z]; this.ends = around(this.p[0], this.p[1], 2.2); } else {
+      let p = this.ground(x, y, f.load ? 0.4 : 0); if (!p) return;
+      if (f.load) { for (const t of g.trucks) if (t.mode === 'stay') { const q = this.ground(x, y, BED + 0.4), S = Math.sin(t.a), C = Math.cos(t.a); let b = null; for (let c = 0; c < 3; c++) if (!t.slots[c * 2] || !t.slots[c * 2 + 1]) { const m = Sim.place(t, c * 2), n = Sim.place(t, c * 2 + 1), d = q ? Math.hypot((m[0] + n[0]) / 2 - q[0], (m[1] + n[1]) / 2 - q[1]) : 9; if (d < 1.9 && (!b || d < b.d)) b = {d, m, n}; } if (b) { p = b.m; this.ends = [[b.m[0] - C * 2.3, b.m[1] + S * 2.3, 0, ...b.m], [b.n[0] + C * 2.3, b.n[1] - S * 2.3, 0, ...b.n]]; } }
+        if (!this.ends) for (const z of g.zones) { const T = z.list[z.list.length - 1] || z; if (Math.hypot(T.x - p[0], T.z - p[1]) < 1.1) this.ends = around(p[0], p[1], 2.4); } }
+      this.p = [clamp(p[0], -g.hx + 0.6, g.hx - 0.6), clamp(p[1], -g.hz + 0.6, g.hz - 0.6)];
+    }
+    if (!old || Math.hypot(old[0] - this.p[0], old[1] - this.p[1]) > 0.35 || !this.way) this.plan();
+  },
+  // Straight on if the way is free, otherwise a route around the obstacles.
+  plan() {
+    const g = Game.g, f = g.f, a = [f.x, f.z], r = f.load ? 0.98 : 0.85, B = Nav.walls(g, this.item || this.ends ? this.p : null); this.way = []; this.wait = 0.6; const E = this.ends; let best = null; if (E) for (const e of E.length === 2 ? E : [[0, 0, 0, this.p[0], this.p[1]]]) { const d = Math.hypot(e[3] - a[0], e[4] - a[1]); if (d < 1.5) { this.p = [e[3], e[4]]; return; } if (E.length === 2) { const u = ((a[0] - e[3]) * (e[0] - e[3]) + (a[1] - e[4]) * (e[1] - e[4])) / 2.3; if (u < d * 0.86) continue; } if (Nav.clear(g, a, [e[3], e[4]], 0.72, B, E.length === 2 ? 1.75 : 1.3) && (!best || d < best.d)) best = {d, e}; } else if (Nav.clear(g, a, this.p, 0.72, B, 0.4)) return;
+    if (best) { this.p = [best.e[3], best.e[4]]; return; } const q = Nav.route(g, a, E || [this.p], r, B); if (!q) return; this.way = q.p; if (E) this.p = [E[q.i][3], E[q.i][4]]; else this.way.pop();
+  },
+  begin(e) { if (Settings.control !== 'easy' || this.id !== null || !Game.g || !Game.run || Game.over || !$('#modal').hidden) return; this.id = e.pointerId; this.s = [e.clientX, e.clientY]; this.jam = 0; this.way = null; this.held = 0; this.find(); try { $('#world').setPointerCapture(e.pointerId); } catch (x) { /* optional */ } },
+  move(e) { if (e.pointerId === this.id && Math.hypot(e.clientX - this.s[0], e.clientY - this.s[1]) > 3) { this.s = [e.clientX, e.clientY]; this.drag = true; } }, up(e) { if (e.pointerId === this.id) this.id = null; }, end() { this.id = null; this.p = this.item = null; this.way = []; },
+  // Direction and strength for the simulation.
+  input(i, dt) {
+    const g = Game.g, f = g.f; if (this.id !== null) { this.held += dt; if (this.drag || this.held > 0.35) { this.drag = false; this.find(); } } if (!this.p) return; if (this.item && this.item.carried) { this.end(); return; }
+    while (this.way.length && Math.hypot(this.way[0][0] - f.x, this.way[0][1] - f.z) < (this.way.length > 1 ? 0.6 : 0.4)) this.way.shift(); const w = this.way[0], T = w || this.p, dx = T[0] - f.x, dz = T[1] - f.z, d = Math.hypot(dx, dz), a = Math.abs(wrap(Math.atan2(dx, dz) - f.a)); let m = 0; i.fwd = !!this.item || !!w || !!this.ends || d > 4.2; i.x = dx / (d || 1); i.z = dz / (d || 1);
+    if (w) m = clamp(d / 1.6, 0.35, 1); else if (d < 0.7 || (d < 1.9 && a > 0.6 && a < 2.5 && !this.ends)) m = d < 0.7 ? 0 : 0.2; else if (f.rev) m = d > 1.7 ? clamp((d - 1.5) / 1.5, 0.3, 0.9) : 0; else if (d < REACH - 0.1) { i.x = -Math.sin(f.a); i.z = -Math.cos(f.a); i.fwd = false; m = 0.35; } else { const r = d - REACH + (this.item ? 0.12 : 0); m = r < 0.05 && a < 0.12 ? 0 : clamp(r / 1.3, 0.2, 1); if (this.ends && a > 0.25) m = 0.16; }
+    i.m = m; if (!m) { if (this.id === null) this.end(); return; } this.jam = Math.abs(f.v) < 0.12 && Math.abs(f.w) < 0.12 ? this.jam + dt : 0; this.wait -= dt; if (this.jam > 0.7 && this.wait < 0 && !this.again) { this.again = 1; this.plan(); } if (this.jam > 2) { this.again = 0; if (this.id === null) this.end(); } if (!this.jam) this.again = 0;
+  }
+};
+// Steering control: wheel and pedals.
+const Wheel = {
+  id: null, turn: 0, gas: 0, end() { this.id = null; this.turn = 0; this.gas = 0; this.draw(); }, draw() { const w = $('#wheel svg'); if (w) w.style.transform = `rotate(${this.turn * 110}deg)`; },
+  wire() {
+    const w = $('#wheel'); w.addEventListener('pointerdown', e => { e.preventDefault(); if (this.id !== null) return; this.id = e.pointerId; const r = w.getBoundingClientRect(); this.c = [r.left + r.width / 2, r.top + r.height / 2]; this.a = Math.atan2(e.clientX - this.c[0], this.c[1] - e.clientY); this.t0 = 0; this.x0 = e.clientX; try { w.setPointerCapture(e.pointerId); } catch (x) { /* optional */ } }); w.addEventListener('pointermove', e => { if (e.pointerId !== this.id) return; this.turn = clamp((e.clientX - this.x0) / 62, -1, 1); this.draw(); });
+    const off = e => { if (e.pointerId === this.id) { this.id = null; this.turn = 0; this.draw(); } }; w.addEventListener('pointerup', off); w.addEventListener('pointercancel', off); for (const [q, v] of [['#gas', 1], ['#rev', -1]]) { const b = $(q), o = () => { if (this.gas === v) this.gas = 0; }; b.addEventListener('pointerdown', e => { e.preventDefault(); Sfx.unlock(); this.gas = v; try { b.setPointerCapture(e.pointerId); } catch (x) { /* optional */ } }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, o); }
+  }
+};
+const DO = {
+  title: () => UI.title(), levels: () => UI.levels(), help: () => UI.help(), settings: () => UI.settings(), pause: () => UI.pause(), mclose: () => { UI.modal(null); if (document.body.dataset.screen === 'game') layout(); }, level: b => Game.start(+b.dataset.i), shift: () => Game.start('shift'), again: () => Game.start(Game.i), next: () => Game.start(Game.i + 1), paint: b => { Settings.paint = +b.dataset.i; apply(); UI.levels(); }
+};
+function wire() {
+  const c = $('#world'); c.addEventListener('pointerdown', e => { Sfx.unlock(); Goal.begin(e); }); c.addEventListener('pointermove', e => Goal.move(e)); for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, e => Goal.up(e)); Wheel.wire(); c.addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('gesturestart', e => e.preventDefault());
+  document.addEventListener('touchstart', () => {}, {passive: true}); document.addEventListener('dblclick', e => e.preventDefault());
+  $('#act').addEventListener('pointerdown', e => { e.preventDefault(); Sfx.unlock(); Game.action(); }); $('#act').addEventListener('click', e => { if (e.detail === 0) Game.action(); }); for (const k of ['up', 'down']) { const b = $('#' + k), off = () => Keys.down.delete(k); b.addEventListener('pointerdown', e => { e.preventDefault(); Sfx.unlock(); Keys.down.add(k); try { b.setPointerCapture(e.pointerId); } catch (x) { /* optional */ } }); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off); }
+  document.addEventListener('pointerdown', e => { Sfx.unlock(); const b = e.target.closest('button,a.pill'); if (!b || b.disabled) return; b.classList.add('press'); const off = () => { setTimeout(() => b.classList.remove('press'), 120); removeEventListener('pointerup', off); removeEventListener('pointercancel', off); }; addEventListener('pointerup', off); addEventListener('pointercancel', off); });
+  document.addEventListener('click', e => { const m = $('#modal'); if (e.target === m && !m.classList.contains('stay')) return DO.mclose(); const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset; if (d.do) { Sfx.play('tap'); DO[d.do](b); } else if (d.opt) { Sfx.play('tap'); Settings[d.opt] = d.v; apply(); UI.settings(); } }); document.addEventListener('change', e => { const k = e.target.dataset.chk; if (k) { Settings[k] = e.target.checked; apply(); } });
+  addEventListener('keydown', e => { const m = !$('#modal').hidden; if (e.code === 'Escape' || e.code === 'KeyP') { if (m) { if (!$('#modal').classList.contains('stay')) DO.mclose(); } else if (Game.g) UI.pause(); else if (document.body.dataset.screen === 'levels') UI.title(); return; } if (!Game.g || m) return; if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault(); if (e.repeat) return; if (e.code === 'Space') { if (Game.g.f.load) Game.action(); } else if (e.code === 'KeyH') { Sfx.unlock(); Sfx.play('horn'); } else Keys.down.add(e.code); }); addEventListener('keyup', e => Keys.down.delete(e.code)); addEventListener('blur', () => { Keys.down.clear(); Wheel.end(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { Keys.down.clear(); Wheel.end(); if (Game.g && Game.run && !Game.over && $('#modal').hidden) UI.pause(); } });
+}
+
+/* ==================== 18. LAYOUT AND MAIN LOOP ==================== */
+let auto = 1, last = 0, frames = 0, slow = 0, tick = 0;
+function layout() { const c = $('#world'), w = innerWidth, h = innerHeight, q = {low: 1, medium: 2, high: 3}[Settings.gfx], s = Math.min(devicePixelRatio || 1, q) * auto, W = Math.round(w * s), HH = Math.round(h * s); document.body.dataset.mode = h > w ? 'tall' : h < 560 ? 'side' : 'wide'; document.body.dataset.side = Settings.side; document.body.dataset.fork = Settings.fork; document.body.dataset.control = Settings.control; if (c.width !== W || c.height !== HH) { c.width = W; c.height = HH; } Cam.W = w; Cam.H = h; World.turnMarks(h > w && Settings.control === 'easy' && Game.g ? -H : 0); if (Game.g) { Cam.follow(Game.g, 0, true); UI.hud(); } }
+function apply() { Store.set('settings', Settings); Sfx.on = Settings.sound; GL.quality = Settings.gfx; document.documentElement.lang = Settings.lang; if (Game.g) { Object.assign(Game.g.opt, {control: Settings.control, fork: Settings.fork}); $('#act').dataset.h = ''; } layout(); labels(); if (document.body.dataset.screen === 'title' && $('#title').innerHTML) { const m = $('#modal'), k = [m.innerHTML, m.className, m.hidden]; UI.title(); if (!k[2]) { m.innerHTML = k[0]; m.className = k[1]; m.hidden = false; } } }
+function labels() { $('#wheel').innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="41" fill="rgba(255,255,255,.16)" stroke="#1d2733" stroke-width="13"/><circle cx="50" cy="50" r="41" fill="none" stroke="#fffaf0" stroke-width="6"/><path d="M12 46h76M50 50v38" stroke="#1d2733" stroke-width="12"/><circle cx="50" cy="50" r="13" fill="#ffd23a" stroke="#1d2733" stroke-width="4"/><path d="M50 4v11" stroke="#e2473c" stroke-width="7"/></svg>'; for (const [q, k] of [['#gas', 'gas'], ['#rev', 'rev']]) $(q).innerHTML = UI.svg(ICON[k === 'gas' ? 'up' : 'down'], 26) + `<span>${UI.t(k)}</span>`; $('#pause').innerHTML = UI.svg(ICON.pause); $('#pause').setAttribute('aria-label', UI.t('pause')); for (const k of ['up', 'down']) { $('#' + k).innerHTML = UI.svg(ICON[k], 30); $('#' + k).setAttribute('aria-label', UI.t(k)); } }
+function frame(now) {
+  requestAnimationFrame(frame); if (document.hidden) { last = now; return; } const raw = (now - last) / 1000 || 0.016, dt = Math.min(0.05, raw); last = now; frames++; if (raw > 0.036 && raw < 0.5) slow++; if (frames % 80 === 0) { if (slow > 45 && auto > 0.5) { auto = Math.max(0.5, auto * 0.82); layout(); } slow = 0; }
+  Game.update(Math.min(0.1, raw)); World.update(dt); World.goal = Game.g && Game.run && Settings.control === 'easy' ? Goal.p : null; World.way = Goal.way; const g = Game.g; if (g) { if ($('#modal').hidden) Cam.follow(g, dt); if ((tick += raw) > 0.12) { tick = 0; UI.hud(); } } else { const tall = innerHeight > innerWidth; Object.assign(Cam, {x: tall ? 0 : -3, y: tall ? 1 : 0.5, z: tall ? 1 : 0, yaw: Math.sin(World.t * 0.09) * 0.55 + 0.1, pitch: 0.38 + Math.sin(World.t * 0.07) * 0.08, dist: tall ? 30 : 21}); Cam.apply(); } draw();
+}
+function draw() { const c = $('#world'), g = Game.g; GL.render(World.items(css2rgb(PAINT[Settings.paint] ? PAINT[Settings.paint][0] : PAINT[0][0]), g && Settings.guide && !Game.over), {eye: Cam.eye, at: Cam.at, fov: Cam.fov}, {t: World.t, night: World.night, focus: [Cam.x, 0, Cam.z], span: g ? (Settings.control === 'wheel' ? 15 : clamp(Cam.dist * 0.62, 11, 22)) : 18, fog: 70}, c.width, c.height, false); }
+function boot() {
+  Store.load(); if (Store.stars() < (PAINT[Settings.paint] || [0, 99])[1]) Settings.paint = 0; if (/\/games\//.test(location.pathname)) { const l = document.createElement('link'); l.rel = 'apple-touch-icon'; l.href = '../assets/wasteFork_icon.png'; document.head.append(l); } const c = $('#world'); $('#load p').textContent = UI.t('load'); GL.init(c); GL.canvas = c; if (!GL.ok) { $('#load p').textContent = UI.t('nogl'); $('#load div').hidden = true; return; } wire(); const job = World.build(), step = () => { const q = job.next(); if (!q.done) { $('#load i').style.width = q.value * 100 + '%'; setTimeout(step, 0); return; } $('#load').hidden = true; UI.title(); apply(); requestAnimationFrame(frame); }; setTimeout(step, 30);
+  let rt; const re = () => { layout(); clearTimeout(rt); rt = setTimeout(layout, 280); }; addEventListener('resize', re); addEventListener('orientationchange', re);
+}
+boot();
+</script>
+</body>
+</html>

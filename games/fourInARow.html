@@ -2,1025 +2,647 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<!-- Vier gewinnt / Four in a Row for children of 4-5 years.
-     One file, no libraries. The code is ES5 and the CSS avoids grid, clamp(), gap and
-     custom properties on purpose: the target is an iPad 3 (iOS 9) as a home screen web app. -->
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1c2a36">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta name="apple-mobile-web-app-title" content="Vier gewinnt">
-<meta name="format-detection" content="telephone=no">
-<meta name="theme-color" content="#8fd0e8">
-<link rel="apple-touch-icon" href="../assets/fourInARow_icon.png">
-<link rel="icon" type="image/png" href="../assets/fourInARow_icon.png">
-<title>Four in a Row · GameHub</title>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Four in a Row">
+<title>Four in a Row</title>
+<!-- Four in a Row 3D: one self-contained file. No libraries, no external files, works offline.
+     Script parts: core (rules and computer player, no DOM), engine (geometry and WebGL, shared with the other 3D games),
+     table (camera, sound, garden, screen helpers, shared by Four in a Row and Ludo), ui (models, game flow, input). -->
+<script>
+/* Old devices (for example iPad 3) open the light version. This part must stay ES5. */
+(function(){var ok=true;try{new Function('async()=>{const a={...{}};return a}');}catch(e){ok=false;}if(ok&&!(window.PointerEvent&&window.CSS&&CSS.supports&&CSS.supports('display','grid')))ok=false;if(!ok)location.replace('fourInARow-classic.html');}());
+</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232456d6'/%3E%3Cg fill='%23ffcb1f'%3E%3Ccircle cx='20' cy='20' r='9'/%3E%3Ccircle cx='44' cy='44' r='9'/%3E%3C/g%3E%3Cg fill='%23e2352b'%3E%3Ccircle cx='44' cy='20' r='9'/%3E%3Ccircle cx='20' cy='44' r='9'/%3E%3C/g%3E%3C/svg%3E">
 <style>
-*{box-sizing:border-box}
-[hidden]{display:none!important}
-html,body{margin:0;width:100%;height:100%;overflow:hidden;-webkit-text-size-adjust:100%;overscroll-behavior:none}
-body{position:fixed;top:0;left:0;color:#4b2c15;font:bold 24px/1.2 'Chalkboard SE','Trebuchet MS',Arial,sans-serif;
-  background:#a9dcec url('../assets/main_menu_background.png') center bottom no-repeat;background-size:cover;
-  -webkit-user-select:none;-moz-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
-button{font:inherit;color:inherit;margin:0;cursor:pointer;touch-action:manipulation;-webkit-appearance:none;appearance:none}
-button:focus,a:focus{outline:none}
-.keyboard button:focus,.keyboard a:focus{outline:6px solid #10204f;outline-offset:2px;box-shadow:0 0 0 3px #fff}
-svg{display:block;width:100%;height:100%;pointer-events:none}
-.speak-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
-.screen{position:absolute;top:0;right:0;bottom:0;left:0}
-#app{position:absolute;top:0;right:0;bottom:0;left:0;
-  top:env(safe-area-inset-top,0px);right:env(safe-area-inset-right,0px);bottom:env(safe-area-inset-bottom,0px);left:env(safe-area-inset-left,0px)}
-
-/* Round buttons. Sizes are for the iPad; phones get smaller ones below. */
-.round,#home{position:absolute;z-index:5;width:84px;height:84px;border-radius:50%}
-#home{top:10px;left:10px}
-#home img{position:absolute;top:0;left:0;width:100%;height:100%}
-#home .pressed{opacity:0}#home:active .pressed{opacity:1}
-.round{padding:16px;border:4px solid #5a391b;background:#fff3d6;box-shadow:0 4px 0 #5a391b}
-.round:active,.big:active,.mode:active{-webkit-transform:translateY(3px);transform:translateY(3px)}
-.round[disabled]{opacity:.45}
-.top-right{top:10px;right:10px}.top-right-2{top:10px;right:108px}
-#lang{padding:0;font-size:30px}
-#style{top:10px;left:108px;padding:12px}
-.big{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;
-  min-height:64px;padding:6px 26px;border:4px solid #5a391b;border-radius:34px;background:#2f7d3b;color:#fff;white-space:nowrap;box-shadow:0 4px 0 #5a391b}
-.big svg{-webkit-flex:none;flex:none;width:36px;height:36px;margin-right:12px}
-
-/* Start screen */
-#menu{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-align-items:center;align-items:center;-webkit-justify-content:space-around;justify-content:space-around;padding:14px 10px 20px}
-h1{margin:0;height:84px;line-height:84px;font-size:58px;color:#3b2210;text-shadow:0 0 8px #fff,0 0 8px #fff,0 0 8px #fff}
-.row{display:-webkit-flex;display:flex;-webkit-justify-content:center;justify-content:center;width:100%}
-.mode{width:360px;margin:0 18px;padding:18px;border:5px solid #5a391b;border-radius:34px;background:#fff3d6;box-shadow:0 6px 0 #5a391b}
-.faces{display:block;height:150px;white-space:nowrap}
-.faces svg{display:inline-block;width:150px;height:150px}
-.mode .label{display:block;margin-top:12px;padding:12px 6px;border-radius:22px;background:#2f7d3b;color:#fff;font-size:27px}
-.level{width:210px;height:122px;margin:0 14px;padding:8px;border:5px solid #5a391b;border-radius:28px;background:#fff3d6}
-.level[aria-pressed=true]{background:#ffe27a;border-color:#2f7d3b;box-shadow:0 0 0 5px #2f7d3b}
-.stars{display:block;height:50px;margin-bottom:4px}
-.stars svg{display:inline-block;width:46px;height:46px}
-
-/* Game screen: board in the middle, one player on each side */
-#board-area{position:absolute;top:6px;bottom:12px;left:17%;right:17%}
-.player{position:absolute;bottom:14%;width:150px;height:150px;padding:14px;border:6px solid transparent;border-radius:50%;opacity:.65;
-  -webkit-transform:scale(.85);transform:scale(.85);transition:transform .3s,opacity .3s}
-#p1{left:10px}#p2{right:10px}
-.badge{position:absolute;right:-6px;bottom:-8px;width:64px;height:64px}
-.player.active,.player.happy{opacity:1;-webkit-transform:none;transform:none;background:#fff3d6;border-color:#2f7d3b}
-.player.happy{background:#ffe27a;border-color:#5a391b}
-.player.active .character{animation:sway 1.6s ease-in-out infinite}
-.player.happy .character{animation:hop .7s ease-in-out 6}
-.bubble{display:none;position:absolute;z-index:2;top:-34px;left:20px;padding:12px;border-radius:24px;background:#fff;border:4px solid #5a391b}
-.thinking .bubble{display:block}
-.bubble i{float:left;width:13px;height:13px;margin:0 4px;border-radius:50%;background:#5a391b;animation:hop-dot 1.1s ease-in-out infinite}
-.bubble i:nth-child(2){animation-delay:.18s}.bubble i:nth-child(3){animation-delay:.36s}
-
-/* Board: script sets all sizes in pixels */
-.board{position:absolute;touch-action:none}
-.back,.face,.pieces,.marks,.lane,.columns{position:absolute}
-.back{background:#ffe9bf;border-radius:18px}
-.face{border-radius:18px;box-shadow:0 0 0 8px #5a391b;
-  background-image:radial-gradient(circle closest-side,rgba(176,122,67,0) 84%,#5a391b 86%,#5a391b 92%,#b07a43 94%)}
-.item{position:absolute}
-.beam{position:absolute;background:#fff6a4;border-radius:14px}
-.waiting>svg,.ghost>svg,.arrow>svg{animation:breathe 1.3s ease-in-out infinite}
-.ghost{opacity:.65}
-.related>svg{animation:breathe 1.3s ease-in-out infinite}
-.landed>svg{animation:bounce .28s ease-out}
-.wiggle>svg{animation:wiggle .35s ease-in-out}
-.finished .item.piece{opacity:.45}
-.finished .pieces{z-index:2}
-.finished .item.piece.winner{opacity:1;z-index:2}
-.winner>svg{animation:grow .8s ease-in-out infinite alternate}
-.winner:after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;border:7px solid #fff;border-radius:50%;box-shadow:0 0 0 4px #1f6b2b,inset 0 0 0 4px #1f6b2b}
-.columns{z-index:3;touch-action:none}
-.columns button{position:absolute;top:0;height:100%;padding:0;border:0;border-radius:16px;background:transparent;touch-action:none}
-#result{position:absolute;z-index:6;top:4px;left:0;right:0;text-align:center;pointer-events:none}
-#result>div{display:-webkit-inline-flex;display:inline-flex;-webkit-align-items:center;align-items:center;padding:6px 8px 10px 26px;border:5px solid #5a391b;border-radius:44px;background:#fff3d6;font-size:30px;pointer-events:auto}
-#message{margin-right:20px;white-space:nowrap}
-
-/* Tutorial */
-#caption{position:absolute;top:10px;left:110px;right:110px;margin:0;line-height:64px;font-size:40px;text-align:center;color:#3b2210;text-shadow:0 0 8px #fff,0 0 8px #fff,0 0 8px #fff}
-#demo-area{position:absolute;top:84px;bottom:112px;left:10px;right:10px}
-#skip{position:absolute;bottom:20px;left:50%;width:320px;padding:6px 10px;margin-left:-160px;min-height:76px;background:#a64d25;font-size:32px}
-.pointer{z-index:4}
-.pointer>svg{animation:tap 1.8s ease-in-out both}
-#confetti{position:absolute;top:0;right:0;bottom:0;left:0;overflow:hidden;pointer-events:none;z-index:7}
-#confetti div{position:absolute;top:-60px;width:44px;height:44px;animation:fall 3s linear both}
-
-/* Phones and small windows */
-@media (max-width:900px),(max-height:600px){
-  body{font-size:16px}
-  .round,#home{width:56px;height:56px}.round{padding:10px;border-width:3px}
-  #home,.top-right,.top-right-2{top:6px}#home{left:6px}.top-right{right:6px}.top-right-2{right:70px}
-  #lang{font-size:20px}
-  #style{top:6px;left:70px;padding:7px}
-  #menu{padding:4px 6px 10px}
-  h1{height:56px;line-height:56px;font-size:30px}
-  .mode{width:44%;max-width:250px;margin:0 8px;padding:8px;border-radius:24px}
-  .faces{height:72px}.faces svg{width:46%;max-width:72px;height:72px}
-  .mode .label{font-size:17px;margin-top:4px;padding:8px 2px}
-  .level{width:30%;max-width:150px;height:78px;margin:0 5px;padding:4px;border-radius:20px;border-width:4px}
-  .stars{height:30px}.stars svg{width:27px;height:27px}
-  .player{width:84px;height:84px;padding:8px;border-width:4px;bottom:6%}
-  #p1{left:4px}#p2{right:4px}.badge{width:38px;height:38px}
-  .bubble{padding:7px;top:-22px;left:4px;border-width:3px}.bubble i{width:9px;height:9px;margin:0 2px}
-  .big{min-height:52px;padding:4px 16px;border-width:3px}.big svg{width:26px;height:26px;margin-right:8px}
-  #result>div{font-size:18px;padding:4px 5px 8px 14px;border-width:4px}#message{margin-right:10px}
-  #caption{top:6px;left:62px;right:62px;font-size:22px;line-height:52px}
-  #demo-area{top:62px;bottom:72px}
-  #skip{bottom:10px;width:200px;margin-left:-100px;min-height:54px;font-size:20px}
-}
-@media (orientation:portrait){
-  #board-area{left:6px;right:6px;top:240px;bottom:20px}
-  .player{top:96px;bottom:auto;width:120px;height:120px}
-  #p1{left:18%}#p2{right:18%}
-  .mode{width:44%}
-  #back{top:6px!important;left:70px!important}
-}
-@media (orientation:portrait) and (max-width:600px){
-  h1{margin-top:58px}
-  #board-area{top:166px}
-  .player{top:70px;width:84px;height:84px}
-  .stars svg{width:24px;height:24px}
-  .level{padding:4px 0}
-}
-@media (orientation:landscape) and (max-height:600px){
-  #board-area{left:104px;right:104px}
-  #hint.top-right-2{top:74px;right:6px}
-}
-@media (orientation:landscape){#hint.top-right-2{top:110px;right:10px}}
-@media (orientation:landscape) and (max-height:600px){#hint.top-right-2{top:74px;right:6px}#back{top:74px!important;left:6px!important}}
-
-@keyframes sway{50%{transform:translateY(-5%) rotate(3deg)}}
-@keyframes hop{50%{transform:translateY(-14%)}}
-@keyframes hop-dot{50%{transform:translateY(-7px)}}
-@keyframes breathe{50%{transform:scale(.86)}}
-@keyframes bounce{45%{transform:translateY(-15%)}}
-@keyframes wiggle{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
-@keyframes grow{to{transform:scale(1.06)}}
-@keyframes tap{0%{transform:translate(60%,110%)}50%{transform:translateY(35%)}65%{transform:translateY(35%) scale(.8)}80%,100%{transform:translateY(35%)}}
-@keyframes fall{to{transform:translate3d(0,1200px,0) rotate(220deg)}}
-/* ===== Classic look: blue plastic, molded stones, plain light room ===== */
-.plain{display:none}
-.classic{color:#1b2a4a;background:#e9edf3;background-image:linear-gradient(#ffffff,#f4f6f9 55%,#d9dfe8);font-family:-apple-system,'Helvetica Neue',Arial,sans-serif}
-.classic h1,.classic #caption{color:#1b2a4a;text-shadow:none}
-.classic .round,.classic #home{color:#1d3fae;border:2px solid #b9c5dc;background:#fff;box-shadow:0 2px 5px rgba(27,42,74,.22)}
-.classic #home img{display:none}.classic #home .plain{display:block;padding:20%}
-.classic .mode,.classic .level{border:2px solid #b9c5dc;background:#fff;box-shadow:0 3px 10px rgba(27,42,74,.16)}
-.classic .mode .label,.classic .big,.classic #skip{background:#1d3fae}
-.classic .big{border:0;box-shadow:0 3px 6px rgba(27,42,74,.3)}
-.classic .level[aria-pressed=true]{background:#e4ebff;border-color:#1d3fae;box-shadow:0 0 0 3px #1d3fae}
-.classic #hint{background:#fff!important}
-.classic .player.active,.classic .player.happy{background:#fff;border-color:#1d3fae;box-shadow:0 3px 10px rgba(27,42,74,.2)}
-.classic .player .character{animation:none}
-.classic .bubble{border:2px solid #b9c5dc}.classic .bubble i{background:#1d3fae}
-.classic #result>div{border:2px solid #b9c5dc;background:#fff;box-shadow:0 3px 12px rgba(27,42,74,.25)}
-.classic .back,.classic .face{background:none;box-shadow:none;border-radius:0}
-.back svg,.face svg{position:absolute;overflow:visible}
-.classic .beam{background:rgba(255,222,70,.5);border-radius:0}
-.classic .finished .item.piece{opacity:.6}
-.classic .finished .item.piece.winner{opacity:1}
-.classic .winner:after{border-width:5px;box-shadow:0 0 0 3px #12297a,inset 0 0 0 2px #12297a}
-@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+:root{--ink:#1d2733;--deep:#1c2a36;--sun:#ffd23a;--sun2:#f2a81d;--green:#2f8f54;--paper:#fffaf0;--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}html,body{height:100%;overflow:hidden;background:var(--deep);overscroll-behavior:none;position:fixed;inset:0}
+body{font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:#fff;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}[hidden]{display:none!important}#world{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+h1,h2,h3{font-family:"Arial Rounded MT Bold","Avenir Next",system-ui,sans-serif;line-height:1.1}button,a.pill{font:inherit;font-weight:700;color:var(--ink);background:var(--paper);border:0;border-radius:14px;min-height:46px;padding:8px 16px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-align:center;text-decoration:none;box-shadow:0 4px 0 #b9ae96;touch-action:manipulation}button.go{background:linear-gradient(#ffe06a,var(--sun2));box-shadow:0 4px 0 #a86f08}button small{display:block;font-weight:500;font-size:13px;opacity:.8}button:disabled{opacity:.5;cursor:default;box-shadow:none}
+button.press,a.pill.press{transform:translateY(4px) scale(.97);filter:brightness(1.1);box-shadow:0 0 0 4px rgba(255,210,58,.9)}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #2f80d8;outline-offset:2px}.ic{width:46px;padding:0;flex:none}
+#title{position:absolute;inset:0;padding:calc(18px + var(--t)) calc(24px + var(--r)) calc(18px + var(--b)) calc(28px + var(--l));display:flex;flex-direction:column;justify-content:center;gap:20px;pointer-events:none}#title>*{pointer-events:auto;width:min(330px,100%)}.brand h1{font-size:clamp(54px,9vw,84px);line-height:.88;color:var(--sun);-webkit-text-stroke:2px #5a3c05;paint-order:stroke fill;text-shadow:0 5px 0 #7a5208,0 10px 22px rgba(0,0,0,.4)}.brand p{font-size:17px;font-weight:600;margin-top:14px;text-shadow:0 1px 6px #000,0 0 14px rgba(0,0,0,.7);text-wrap:balance}#title nav{display:grid;gap:12px}#title nav button{min-height:54px;font-size:18px;flex-direction:column;gap:0}#title nav button.go{font-size:23px;min-height:62px}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}#title .row button{min-height:46px;font-size:16px}
+[data-mode=tall] #title{justify-content:space-between;align-items:center;text-align:center}[data-mode=side] #title{flex-direction:row;align-items:center;justify-content:space-between}[data-mode=side] #title nav{gap:9px;width:290px}[data-mode=side] #title nav button{min-height:44px;font-size:16px}[data-mode=side] #title nav button.go{min-height:52px;font-size:20px}
+#setup,#modal{position:absolute;inset:0;z-index:20;display:grid;place-items:center;padding:calc(10px + var(--t)) calc(10px + var(--r)) calc(10px + var(--b)) calc(10px + var(--l));background:rgba(16,26,36,.45)}.card{background:var(--paper);color:var(--ink);border-radius:22px;padding:18px;width:min(430px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;box-shadow:0 18px 50px rgba(0,0,0,.45);border-top:8px solid var(--sun)}.card button{background:#fff;box-shadow:0 3px 0 #cfc4aa;border:2px solid #e3d9c0}.card button.go{background:linear-gradient(#ffe06a,var(--sun2));border-color:#f2a81d;box-shadow:0 3px 0 #a86f08}#setup .card{width:min(760px,100%)}.wide .card{width:min(780px,100%)}.card header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}.card h2{font-size:26px}.card h3{font-size:15px;margin:14px 0 6px;color:var(--green)}.card p{margin:5px 0}.card footer{display:flex;justify-content:flex-end;gap:10px;margin-top:14px;flex-wrap:wrap}.body{overflow:auto;flex:1;min-height:0;padding:2px}.note{font-size:14px;color:#56616d}.list{display:grid;gap:11px;margin-top:12px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}.cols section>h3:first-child{margin-top:2px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:7px}.seg button{box-shadow:none;padding:6px}.seg [aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}.chk{display:flex;gap:11px;align-items:center;margin-top:12px;min-height:40px;cursor:pointer;font-weight:600}.chk input{width:26px;height:26px;accent-color:var(--green)}
+#modal .card>h2,#modal .card>h2+p{text-align:center}#modal.stay footer button{flex:1 1 auto}.big{font-size:19px;font-weight:700;text-align:center}
+#game{pointer-events:none}#game button,#game .touch{pointer-events:auto}#top{position:absolute;left:calc(10px + var(--l));right:calc(10px + var(--r));top:calc(8px + var(--t));display:flex;gap:9px;z-index:5}#top .sp{flex:1}
+#toast{position:absolute;left:0;right:0;top:calc(76px + var(--t));z-index:12;display:grid;place-items:center;pointer-events:none;padding:0 14px}#toast p{background:rgba(24,36,48,.92);border-radius:18px;padding:9px 20px;font-size:19px;font-weight:800;text-align:center;animation:in .2s}#toast .fine{background:#2f8f54}#toast .bad{background:#c2392c}@keyframes in{from{opacity:0;transform:translateY(10px) scale(.9)}}
+#load{position:absolute;inset:0;z-index:40;background:var(--deep);display:grid;place-content:center;justify-items:center;gap:16px;text-align:center;padding:20px}#load h1{font-size:50px;color:var(--sun)}#load div{width:240px;height:14px;border-radius:7px;background:#33475a;overflow:hidden}#load i{display:block;height:100%;width:0;background:var(--sun)}
+@media(max-width:620px){.cols{grid-template-columns:1fr}.card{padding:14px}.card h2{font-size:22px}}@media(max-height:520px){.card{padding:12px 16px}.card h3{margin:8px 0 4px}.card footer{margin-top:8px}.list{grid-template-columns:1fr 1fr}.list .go{grid-column:1/-1}}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.calm *{animation:none!important}
+[data-screen=game] #toast{top:auto;bottom:calc(18px + var(--b))}
+.brand h1{font-size:clamp(46px,7.5vw,76px)}[data-mode=side] .brand h1{font-size:44px}
+.lv{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.lv.n3{grid-template-columns:repeat(3,1fr)}.lv button{flex-direction:column;gap:2px;padding:12px 6px;min-height:104px}.lv i{font-style:normal;color:#f2a81d;font-size:20px;letter-spacing:1px}.lv b{font-size:18px}.lv small{min-height:34px}.lv [aria-pressed=true]{border-color:var(--green);box-shadow:0 0 0 3px var(--green)}
+.who{display:flex;align-items:center;gap:8px;background:rgba(24,36,48,.8);border:3px solid transparent;border-radius:26px;padding:3px 14px 3px 4px;font-weight:700;height:48px;min-width:0}.who.on{border-color:var(--sun);box-shadow:0 0 14px rgba(255,210,58,.6)}.who i{font-style:normal;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:22px;color:rgba(255,255,255,.95);flex:none}.who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who em{font-style:normal;font-size:21px;color:var(--sun)}
+#say{position:absolute;left:0;right:0;top:calc(16px + var(--t));text-align:center;font-size:21px;font-weight:800;text-shadow:0 2px 6px #000,0 0 12px rgba(0,0,0,.5);z-index:4;min-height:28px}[data-mode=tall] #say{top:calc(64px + var(--t))}.score{display:flex;justify-content:center;gap:18px;align-items:center;font-weight:700;margin:12px 0}.score b{font-size:34px}#modal.low{place-items:end center;background:rgba(16,26,36,.15)}
+@media(max-width:620px){.lv{grid-template-columns:1fr 1fr}.who{padding-right:10px}.who b{display:none}}@media(max-height:520px){.lv button{min-height:78px;padding:6px}.lv small{min-height:0;font-size:12px}}
 </style>
 </head>
-<body>
-<!-- Shared shading for the classic look. It must stay outside hidden screens. -->
-<svg style="position:absolute;width:0;height:0" aria-hidden="true" focusable="false"><defs>
-  <linearGradient id="yellow-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff08a"/><stop offset=".5" stop-color="#fbd62f"/><stop offset="1" stop-color="#d9a40c"/></linearGradient>
-  <linearGradient id="yellow-dip" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e3b41c"/><stop offset="1" stop-color="#ffe45c"/></linearGradient>
-  <linearGradient id="red-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a6e"/><stop offset=".5" stop-color="#e2352d"/><stop offset="1" stop-color="#ab1a16"/></linearGradient>
-  <linearGradient id="red-dip" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b9211c"/><stop offset="1" stop-color="#ee4a40"/></linearGradient>
-  <linearGradient id="plastic" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f5cf2"/><stop offset=".55" stop-color="#1f45dc"/><stop offset="1" stop-color="#1836b8"/></linearGradient>
-  <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7d9cff"/><stop offset=".45" stop-color="#2a50e4"/><stop offset="1" stop-color="#0f2689"/></linearGradient>
-  <linearGradient id="tray" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c57ee"/><stop offset="1" stop-color="#142f9f"/></linearGradient>
-</defs></svg>
-<div id="app">
-  <a id="home" href="../index.html" data-label="home"><img src="../assets/retBut.png" alt=""><img class="pressed" src="../assets/retBut_clicked.png" alt=""></a>
+<body data-screen="load" data-mode="wide">
+<canvas id="world" aria-label="Four in a Row"></canvas>
+<main id="title" hidden></main>
+<div id="setup" hidden></div>
+<div id="game" hidden><div id="top"></div><p id="say" role="status" aria-live="polite"></p><div id="keys"></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="modal" hidden></div>
+<div id="load"><h1>Four in a Row</h1><div><i></i></div><p></p></div>
+<noscript>This game needs JavaScript.</noscript>
+<script id="core">
+'use strict';
+/* ==================== 1. HELPERS ==================== */
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, k) => a + (b - a) * k;
+function makeRng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
-  <div id="menu" class="screen" role="main">
-    <button id="help" class="round top-right-2" type="button" data-icon="help" data-label="help"></button>
-    <button id="style" class="round" type="button" data-label="style"></button>
-    <button id="lang" class="round top-right" type="button" data-label="language"></button>
-    <h1 data-text="title"></h1>
-    <div class="row">
-      <button id="solo" class="mode" type="button"><span class="faces"></span><span class="label" data-text="solo"></span></button>
-      <button id="duo" class="mode" type="button"><span class="faces"></span><span class="label" data-text="duo"></span></button>
-    </div>
-    <div class="row" role="group" data-label="difficulty">
-      <button class="level" type="button" data-level="easy"><span class="stars"></span><span data-text="easy"></span></button>
-      <button class="level" type="button" data-level="medium"><span class="stars"></span><span data-text="medium"></span></button>
-      <button class="level" type="button" data-level="hard"><span class="stars"></span><span data-text="hard"></span></button>
-    </div>
-  </div>
+/* ==================== 2. RULES (no DOM) ====================
+   cells[row * cols + col], row 0 is the bottom. 0 = empty, 1 and 2 = players. */
+const SIZE = [[5, 4], [6, 5], [7, 6], [7, 6]];
+// win, block: chance to see a win or a threat. slip: chance for a random move. depth: moves looked ahead.
+const LEVEL = [{win: 0.25, block: 0, slip: 1, depth: 0}, {win: 0.75, block: 0.5, slip: 0.5, depth: 1}, {win: 0.95, block: 0.88, slip: 0.22, depth: 4}, {win: 1, block: 1, slip: 0, depth: 42}];
+const Four = {
+  make: (cols, rows) => ({cols, rows, cells: new Array(cols * rows).fill(0), last: -1}),
+  row(b, c) { if (c < 0 || c >= b.cols) return -1; for (let r = 0; r < b.rows; r++) if (!b.cells[r * b.cols + c]) return r; return -1; },
+  open: b => [...Array(b.cols).keys()].filter(c => !b.cells[(b.rows - 1) * b.cols + c]).sort((x, y) => Math.abs(x - (b.cols - 1) / 2) - Math.abs(y - (b.cols - 1) / 2) || x - y),
+  full: b => b.cells.every(v => v), drop(b, c, p) { const r = this.row(b, c); if (r < 0) return -1; b.cells[r * b.cols + c] = p; return r * b.cols + c; },
+  // All stones of the winning lines through one stone, or null.
+  win(b, i) { const p = b.cells[i], C = b.cols, c = i % C, r = Math.floor(i / C), out = new Set(); if (!p) return null; for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) { const L = [i]; for (const s of [1, -1]) for (let k = 1; ; k++) { const x = c + dx * k * s, y = r + dy * k * s; if (x < 0 || y < 0 || x >= C || y >= b.rows || b.cells[y * C + x] !== p) break; L.push(y * C + x); } if (L.length > 3) L.forEach(v => out.add(v)); } return out.size ? [...out] : null; },
+  wins(b, p) { return this.open(b).filter(c => { const i = this.drop(b, c, p), w = this.win(b, i); b.cells[i] = 0; return w; }); }
+};
 
-  <div id="play" class="screen" role="main" hidden>
-    <button id="back" class="round" style="top:110px;left:10px" type="button" data-icon="back" data-label="back"></button>
-    <button id="restart" class="round top-right" type="button" data-icon="restart" data-label="restart"></button>
-    <button id="hint" class="round top-right-2" style="background:#ffd94d" type="button" data-icon="hint" data-label="hint"></button>
-    <div id="p1" class="player"></div>
-    <div id="p2" class="player"></div>
-    <div id="board-area"><div id="board" class="board" role="group" data-label="board"></div></div>
-    <div id="result" hidden><div><span id="message"></span><button id="again" class="big" type="button" data-icon="restart"><span data-text="again"></span></button></div></div>
-  </div>
-
-  <div id="tutorial" class="screen" role="main" hidden>
-    <p id="caption"></p>
-    <div id="demo-area"><div id="demo" class="board" aria-hidden="true"></div></div>
-    <button id="skip" class="big" type="button" data-icon="skip"><span data-text="skip"></span></button>
-  </div>
-  <div id="confetti" aria-hidden="true"></div>
-  <div id="live" class="speak-only" role="status" aria-live="polite"></div>
-</div>
-
-<!-- Part 1: configuration, text, rules, computer and rounds. No DOM access. -->
-<script id="four-core">
-var FourInARow = (function () {
-  'use strict';
-
-  /* ===== Configuration ===== */
-  var WIN_LENGTH = 4;
-  // Automatic hints appear only while a child is thinking; 0 = never.
-  var LEVELS = {
-    easy:   {stars: 1, cols: 5, rows: 4, autoHintMs: 6000, autoWinHintMs: 2000,
-             ai: {planned: false, winChance: 0.25, blockChance: 0,   mistakeChance: 0,    depth: 0}},
-    medium: {stars: 2, cols: 6, rows: 5, autoHintMs: 0, autoWinHintMs: 0,
-             ai: {planned: true,  winChance: 0.7,  blockChance: 0.45, mistakeChance: 0.6, depth: 1}},
-    hard:   {stars: 3, cols: 7, rows: 6, autoHintMs: 0, autoWinHintMs: 0,
-             ai: {planned: true,  winChance: 0.85, blockChance: 0.75, mistakeChance: 0.45, depth: 4}}
-  };
-  var TIMING = {dropMs: 650, thinkMinMs: 900, thinkMaxMs: 1500, confettiMs: 4500};
-
-  /* ===== Text ===== */
-  var STRINGS = {
-    en: {
-      title: 'Four in a Row', solo: 'Play alone', duo: 'Play together',
-      easy: 'Easy', medium: 'Medium', hard: 'Hard', difficulty: 'Difficulty',
-      home: 'Return to Game Menu', back: 'Back', restart: 'Start again', again: 'Play again',
-      hint: 'Show a hint', help: 'How to play', skip: 'Skip', language: 'Auf Deutsch umschalten', style: 'Change the board style',
-      sun: 'Sun', star: 'Star', empty: 'empty', full: 'full', column: 'Column {n}', board: 'Game board',
-      yourTurn: 'Your turn!', turn: '{name}, your turn!', thinking: 'The robot is thinking …',
-      win: 'Well done!', winDuo: 'Hooray, {name}!', lose: 'Great try!', draw: 'Great, both of you!',
-      hintAt: 'Try column {n}.', columnFull: 'This column is full.',
-      tutTap: 'Tap a column!', tutFour: 'Get four in a row!', tutDone: 'Hooray!'
-    },
-    de: {
-      title: 'Vier gewinnt', solo: 'Alleine spielen', duo: 'Zu zweit spielen',
-      easy: 'Einfach', medium: 'Mittel', hard: 'Schwer', difficulty: 'Schwierigkeit',
-      home: 'Zurück zum Spielemenü', back: 'Zurück', restart: 'Neu starten', again: 'Noch einmal',
-      hint: 'Tipp zeigen', help: 'So geht das Spiel', skip: 'Überspringen', language: 'Switch to English', style: 'Aussehen ändern',
-      sun: 'Sonne', star: 'Stern', empty: 'leer', full: 'voll', column: 'Spalte {n}', board: 'Spielfeld',
-      yourTurn: 'Du bist dran!', turn: '{name}, du bist dran!', thinking: 'Der Roboter überlegt …',
-      win: 'Super gemacht!', winDuo: 'Hurra, {name}!', lose: 'Gut versucht!', draw: 'Toll, ihr beide!',
-      hintAt: 'Probier Spalte {n}.', columnFull: 'Diese Spalte ist voll.',
-      tutTap: 'Tipp auf eine Spalte!', tutFour: 'Vier in einer Reihe!', tutDone: 'Hurra!'
-    }
-  };
-  function translate(lang, key, values) {
-    return STRINGS[lang][key].replace(/\{(\w+)\}/g, function (_, name) { return values[name]; });
-  }
-
-  /* ===== Rules. Row 0 is the top; 0 = empty, 1 and 2 = players ===== */
-  function other(player) { return 3 - player; }
-
-  function createBoard(cols, rows) {
-    var cells = [];
-    for (var i = 0; i < cols * rows; i++) cells.push(0);
-    return {cols: cols, rows: rows, cells: cells};
-  }
-
-  function landingRow(board, col) {
-    if (typeof col !== 'number' || col % 1 !== 0 || col < 0 || col >= board.cols) return -1;
-    for (var row = board.rows - 1; row >= 0; row--) if (!board.cells[row * board.cols + col]) return row;
-    return -1;
-  }
-
-  // Middle columns first: this is also the best search order.
-  function validColumns(board) {
-    var middle = (board.cols - 1) / 2, list = [];
-    for (var col = 0; col < board.cols; col++) if (!board.cells[col]) list.push(col);
-    return list.sort(function (a, b) { return Math.abs(a - middle) - Math.abs(b - middle) || a - b; });
-  }
-
-  function isFull(board) {
-    for (var col = 0; col < board.cols; col++) if (!board.cells[col]) return false;
-    return true;
-  }
-
-  // Changes the board and returns the cell index, or -1 for an invalid move.
-  function drop(board, col, player) {
-    var row = landingRow(board, col);
-    if (row < 0) return -1;
-    board.cells[row * board.cols + col] = player;
-    return row * board.cols + col;
-  }
-
-  // All possible winning lines for a board size, as cell indexes.
-  var lineCache = {};
-  function allLines(board) {
-    var key = board.cols + 'x' + board.rows;
-    if (lineCache[key]) return lineCache[key];
-    var lines = [], steps = [[0, 1], [1, 0], [1, 1], [1, -1]];
-    for (var row = 0; row < board.rows; row++) for (var col = 0; col < board.cols; col++) {
-      for (var s = 0; s < steps.length; s++) {
-        var endRow = row + steps[s][0] * (WIN_LENGTH - 1), endCol = col + steps[s][1] * (WIN_LENGTH - 1);
-        if (endRow >= board.rows || endCol < 0 || endCol >= board.cols) continue;
-        var line = [];
-        for (var i = 0; i < WIN_LENGTH; i++) line.push((row + steps[s][0] * i) * board.cols + col + steps[s][1] * i);
-        lines.push(line);
-      }
-    }
-    return (lineCache[key] = lines);
-  }
-
-  function countIn(board, line, player) {
-    var count = 0;
-    for (var i = 0; i < line.length; i++) if (board.cells[line[i]] === player) count++;
-    return count;
-  }
-
-  // {player, cells} or null. Crossing winning lines are all included.
-  function findWin(board) {
-    var lines = allLines(board), player = 0, cells = [];
-    for (var n = 0; n < lines.length; n++) {
-      var first = board.cells[lines[n][0]];
-      if (!first || countIn(board, lines[n], first) < WIN_LENGTH) continue;
-      player = first;
-      lines[n].forEach(function (i) { if (cells.indexOf(i) < 0) cells.push(i); });
-    }
-    return player ? {player: player, cells: cells} : null;
-  }
-
-  function winningColumn(board, player) {
-    var valid = validColumns(board);
-    for (var i = 0; i < valid.length; i++) {
-      var index = drop(board, valid[i], player), win = findWin(board);
-      board.cells[index] = 0;
-      if (win) return valid[i];
-    }
-    return -1;
-  }
-
-  /* ===== Computer opponent and hints ===== */
-  var LINE_VALUE = [0, 1, 6, 30, 0], WIN_VALUE = 100000;
-
-  function evaluate(board, player) {
-    var lines = allLines(board), score = 0;
-    for (var n = 0; n < lines.length; n++) {
-      var mine = countIn(board, lines[n], player), theirs = countIn(board, lines[n], other(player));
-      if (!theirs) score += LINE_VALUE[mine]; else if (!mine) score -= LINE_VALUE[theirs];
-    }
-    return score;
-  }
-
-  // Shallow minimax (negamax form) with alpha-beta pruning.
-  function search(board, player, depth, alpha, beta) {
-    if (findWin(board)) return -(WIN_VALUE + depth);   // the previous move won
-    if (isFull(board)) return 0;
-    if (depth === 0) return evaluate(board, player);
-    var valid = validColumns(board), best = -Infinity;
-    for (var i = 0; i < valid.length && alpha < beta; i++) {
-      var index = drop(board, valid[i], player);
-      best = Math.max(best, -search(board, other(player), depth - 1, -beta, -alpha));
-      board.cells[index] = 0;
-      alpha = Math.max(alpha, best);
-    }
-    return best;
-  }
-
-  function rankMoves(board, player, depth) {
-    return validColumns(board).map(function (col) {
-      var index = drop(board, col, player);
-      var score = -search(board, other(player), Math.max(0, depth - 1), -Infinity, Infinity);
-      board.cells[index] = 0;
-      return {col: col, score: score};
-    }).sort(function (a, b) { return b.score - a.score; });
-  }
-
-  function chooseMove(board, player, ai, random) {
-    function pick(list) { return list[Math.floor(random() * list.length)]; }
-    var win = winningColumn(board, player);
-    if (win >= 0 && random() < ai.winChance) return win;
-    var threat = winningColumn(board, other(player));
-    if (threat >= 0 && random() < ai.blockChance) return threat;
-    if (!ai.planned) return pick(validColumns(board));
-    // Here the friendly computer overlooks the winning move or the threat on purpose.
-    var ranked = rankMoves(board, player, ai.depth), seen = ranked.filter(function (move) {
-      return move.col !== win && move.col !== threat;
-    });
-    if (seen.length) ranked = seen;
-    if (random() < ai.mistakeChance) return pick(ranked).col;
-    return pick(ranked.filter(function (move) { return move.score === ranked[0].score; })).col;
-  }
-
-  // A suggestion only; it never plays. line = pieces that belong to the idea.
-  function suggestMove(board, player) {
-    if (isFull(board) || findWin(board)) return null;
-    var kind = 'win', owner = player, col = winningColumn(board, player);
-    if (col < 0) { kind = 'block'; owner = other(player); col = winningColumn(board, owner); }
-    if (col < 0) { kind = 'build'; owner = player; col = rankMoves(board, player, 3)[0].col; }
-    var row = landingRow(board, col), index = row * board.cols + col, line = [], most = 0;
-    allLines(board).forEach(function (cells) {
-      var count = countIn(board, cells, owner);
-      if (cells.indexOf(index) >= 0 && count > most && !countIn(board, cells, other(owner))) { most = count; line = cells; }
-    });
-    return {kind: kind, row: row, col: col, line: line.filter(function (i) { return board.cells[i] === owner; })};
-  }
-
-  /* ===== One round: turns, input lock, computer moves, cancellation =====
-     phase: idle | human | thinking | dropping | over | closed */
-  function Session(options) {
-    this.level = options.level;
-    this.solo = options.solo;
-    this.current = options.first || 1;
-    this.notify = options.notify || function () {};
-    this.random = options.random || Math.random;
-    this.timers = options.timers || {
-      set: function (fn, ms) { return setTimeout(fn, ms); }, clear: function (id) { clearTimeout(id); }
-    };
-    this.board = createBoard(this.level.cols, this.level.rows);
-    this.phase = 'idle';
-    this.timer = null;
-  }
-  Session.prototype = {
-    constructor: Session,
-    later: function (method, ms) {
-      var self = this;
-      this.pause();
-      this.timer = this.timers.set(function () { self.timer = null; self[method](); }, ms);
-    },
-    start: function () { this.beginTurn(); },
-    beginTurn: function () {
-      if (this.solo && this.current === 2) {
-        this.phase = 'thinking';
-        this.notify('thinking', {player: 2});
-        this.later('computerMove', TIMING.thinkMinMs + this.random() * (TIMING.thinkMaxMs - TIMING.thinkMinMs));
-      } else {
-        this.phase = 'human';
-        this.notify('turn', {player: this.current});
-      }
-    },
-    computerMove: function () { this.commit(chooseMove(this.board, 2, this.level.ai, this.random)); },
-    // A tap by a child. True only when a piece was dropped.
-    play: function (col) { return this.phase === 'human' && this.commit(col); },
-    commit: function (col) {
-      var index = drop(this.board, col, this.current);
-      if (index < 0) { this.notify('rejected', {col: col}); return false; }
-      this.phase = 'dropping';
-      this.notify('drop', {row: Math.floor(index / this.board.cols), col: col, player: this.current});
-      this.later('afterDrop', TIMING.dropMs);
-      return true;
-    },
-    afterDrop: function () {
-      var win = findWin(this.board);
-      if (win || isFull(this.board)) {
-        this.phase = 'over';
-        this.notify('over', win || {player: 0, cells: []});
-        return;
-      }
-      this.current = other(this.current);
-      this.beginTurn();
-    },
-    hint: function () { return this.phase === 'human' ? suggestMove(this.board, this.current) : null; },
-    pause: function () { this.timers.clear(this.timer); this.timer = null; },
-    // Continues after the browser suspended the page.
-    resume: function () {
-      if (this.phase === 'dropping') this.afterDrop(); else if (this.phase === 'thinking') this.beginTurn();
-    },
-    close: function () { this.pause(); this.phase = 'closed'; this.notify = function () {}; }
-  };
-
-  return {
-    LEVELS: LEVELS, TIMING: TIMING, STRINGS: STRINGS, translate: translate, other: other,
-    createBoard: createBoard, landingRow: landingRow, validColumns: validColumns, isFull: isFull, drop: drop,
-    allLines: allLines, findWin: findWin, winningColumn: winningColumn,
-    chooseMove: chooseMove, suggestMove: suggestMove, Session: Session
-  };
-}());
+/* ==================== 3. COMPUTER PLAYER ==================== */
+const Mind = {
+  lines: {}, all(b) { const k = b.cols + 'x' + b.rows; if (this.lines[k]) return this.lines[k]; const L = [], C = b.cols; for (let r = 0; r < b.rows; r++) for (let c = 0; c < C; c++) for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) { const x = c + dx * 3, y = r + dy * 3; if (x < 0 || x >= C || y >= b.rows) continue; L.push([0, 1, 2, 3].map(q => (r + dy * q) * C + c + dx * q)); } return this.lines[k] = L; },
+  value(b, p) { let s = 0; const v = b.cells; for (const l of this.all(b)) { let m = 0, o = 0; for (let i = 0; i < 4; i++) { const q = v[l[i]]; if (q === p) m++; else if (q) o++; } if (!o) s += [0, 1, 5, 22, 0][m]; else if (!m) s -= [0, 1, 5, 22, 0][o]; } return s; },
+  // Alpha-beta search with a table of known positions. Score from the view of player p, who moves next.
+  look(b, p, d, a, z, st) {
+    if (++st.n > st.max) { st.stop = true; return 0; } const key = b.h * 2 + p - 1, T = st.T.get(key); if (T && T.d >= d) { if (T.f === 0) return T.v; if (T.f === 1 && T.v >= z) return T.v; if (T.f === 2 && T.v <= a) return T.v; }
+    const O = Four.open(b); if (!O.length) return 0; const L = O.map(c => b.cols * Four.row(b, c) + c); for (const i of L) { b.cells[i] = p; const w = this.four(b, i, p); b.cells[i] = 0; if (w) return 10000 + d; } if (!d) return this.value(b, p);
+    if (T && T.i !== undefined) { const k = L.indexOf(T.i); if (k > 0) { L.splice(k, 1); L.unshift(T.i); } } const a0 = a; let best = -1e9, bi; for (const i of L) { b.cells[i] = p; const h = b.h; b.h = h ^ st.Z[i * 2 + p - 1]; const v = -this.look(b, 3 - p, d - 1, -z, -a, st); b.h = h; b.cells[i] = 0; if (st.stop) return 0; if (v > best) { best = v; bi = i; } if (v > a) a = v; if (a >= z) break; } if (st.T.size < 400000) st.T.set(key, {d, v: best, f: best <= a0 ? 2 : best >= z ? 1 : 0, i: bi}); return best;
+  },
+  four(b, i, p) { const C = b.cols, c = i % C, r = (i - c) / C, v = b.cells; for (let q = 0; q < 4; q++) { const dx = q === 1 ? 0 : 1, dy = q === 0 ? 0 : q === 3 ? -1 : 1; let n = 1; for (let x = c + dx, y = r + dy; x < C && y >= 0 && y < b.rows && v[y * C + x] === p; x += dx, y += dy) n++; for (let x = c - dx, y = r - dy; x >= 0 && y >= 0 && y < b.rows && v[y * C + x] === p; x -= dx, y -= dy) n++; if (n > 3) return true; } return false; },
+  // Rates every column. The search goes deeper until the number of positions is used up.
+  rate(b, p, depth, max) {
+    const R = makeRng(77), Z = Array.from({length: b.cols * b.rows * 2}, () => Math.floor(R() * 1073741824)), left = b.cells.filter(v => !v).length; b.h = 0; b.cells.forEach((v, i) => { if (v) b.h ^= Z[i * 2 + v - 1]; }); let out = Four.open(b).map(c => ({c, v: 0})); const st = {n: 0, max: max || 1e9, T: new Map(), Z, stop: false};
+    for (let d = Math.min(depth, 1); d <= Math.min(depth, left); d++) { const L = []; for (const m of out) { const i = Four.drop(b, m.c, p), h = b.h; b.h ^= Z[i * 2 + p - 1]; const v = this.four(b, i, p) ? 20000 : Four.full(b) ? 0 : -this.look(b, 3 - p, Math.max(0, d - 1), -1e9, 1e9, st); b.h = h; b.cells[i] = 0; if (st.stop) break; L.push({c: m.c, v}); } if (st.stop) break; out = L.sort((x, y) => y.v - x.v); this.depth = d; if (Math.abs(out[0].v) > 9000 && out.every(m => Math.abs(m.v) > 9000)) break; if (out[0].v > 9000) break; } return out;
+  },
+  choose(b, p, level, rnd) {
+    const L = LEVEL[level], pick = a => a[Math.floor(rnd() * a.length)], mine = Four.wins(b, p), his = Four.wins(b, 3 - p); if (mine.length && rnd() < L.win) return pick(mine); if (his.length && rnd() < L.block) return pick(his); const open = Four.open(b);
+    if (rnd() < L.slip) { const q = open.filter(c => !mine.includes(c) && !his.includes(c)); return pick(q.length ? q : open); } const n = b.cells.filter(v => v).length; if (level === 3 && n < 2) return n && b.cells[(b.cols - 1) / 2] === 0 ? (b.cols - 1) / 2 : (b.cols - 1) / 2; const r = this.rate(b, p, L.depth, level === 3 ? 170000 : 0), s = r.filter(m => m.v >= r[0].v - (level === 3 ? 0 : 1)); return level === 3 ? s[0].c : pick(s).c;
+  },
+  // Advice for a person: {kind, c, i, line}
+  hint(b, p) { let kind = 'win', own = p, c = Four.wins(b, p)[0]; if (c === undefined) { kind = 'block'; own = 3 - p; c = Four.wins(b, own)[0]; } if (c === undefined) { kind = 'build'; own = p; c = this.rate(b, p, 20, 90000)[0].c; } const i = Four.row(b, c) * b.cols + c; let line = [], most = 0; for (const l of this.all(b)) { if (!l.includes(i)) continue; const q = l.filter(x => b.cells[x] === own); if (q.length > most && !l.some(x => b.cells[x] === 3 - own)) { most = q.length; line = q; } } return {kind, c, i, line}; }
+};
 </script>
+<script id="engine">
+/* ==================== 6. MATH ==================== */
+const M4 = {
+  id: () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+  mul(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; },
+  persp(fov, asp, n, f) { const t = 1 / Math.tan(fov / 2), o = new Float32Array(16); o[0] = t / asp; o[5] = t; o[10] = (f + n) / (n - f); o[11] = -1; o[14] = 2 * f * n / (n - f); return o; },
+  ortho(w, h, n, f) { const o = new Float32Array(16); o[0] = 1 / w; o[5] = 1 / h; o[10] = 2 / (n - f); o[14] = (f + n) / (n - f); o[15] = 1; return o; },
+  look(e, c, u) {
+    const z = norm([e[0] - c[0], e[1] - c[1], e[2] - c[2]]), x = norm(cross(u, z)), y = cross(z, x);
+    return new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1]);
+  },
+  // translate * rotY * rotX * rotZ * scale
+  trs(x, y, z, ry, rx, rz, s) {
+    ry = ry || 0; rx = rx || 0; rz = rz || 0; s = s === undefined ? 1 : s;
+    const a = Math.cos(ry), b = Math.sin(ry), c = Math.cos(rx), d = Math.sin(rx), e = Math.cos(rz), f = Math.sin(rz);
+    return new Float32Array([(a * e + b * d * f) * s, c * f * s, (a * d * f - b * e) * s, 0, (b * d * e - a * f) * s, c * e * s, (b * f + a * d * e) * s, 0, b * c * s, -d * s, a * c * s, 0, x, y, z, 1]);
+  }
+};
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const smooth = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+const outBack = k => { k = clamp(k, 0, 1) - 1; return 1 + 2.7 * k * k * k + 1.7 * k * k; };
+const span = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+const TAU = Math.PI * 2;
+const HEX = {};
+const C = h => { if (typeof h !== 'number') return h; return HEX[h] || (HEX[h] = [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255]); };
+const css2rgb = s => C(parseInt(s.slice(1), 16));
+const shade = (h, k) => C(h).map(v => clamp(v * k, 0, 1));
 
-<!-- Part 2: drawing, screens and input. -->
-<script>
-(function (Core) {
-  'use strict';
-  var LEVELS = Core.LEVELS, TIMING = Core.TIMING;
-
-  function $(id) { return document.getElementById(id); }
-  function each(selector, fn) { Array.prototype.forEach.call(document.querySelectorAll(selector), fn); }
-  function repeat(count, fn) { var out = ''; for (var i = 0; i < count; i++) out += fn(i); return out; }
-  function reducedMotion() { return !!window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; }
-
-  /* ===== Original SVG art ===== */
-  function svg(size, body, name) {
-    return '<svg class="' + (name || '') + '" viewBox="0 0 ' + size + ' ' + size + '" aria-hidden="true" focusable="false">' + body + '</svg>';
+/* ==================== 7. GEOMETRY GENERATOR ====================
+   Vertex: position 3, normal 3, color 3, material 1, construction phase 1.
+   Materials: 0 matt, 1 window, 2 lamp, 3 water, 4 metal, 5 leaves, 6 neon, 7 owner color, 8 shining owner color.
+   The phase (0..1) tells the shader when a part is assembled in a cinematic. */
+const MAT = {MATT: 0, WIN: 1, LAMP: 2, WATER: 3, METAL: 4, LEAF: 5, NEON: 6, OWN: 7};
+const FV = 11;
+class Builder {
+  constructor(seed) { this.a = []; this.d = []; this.fx = []; this.gl = []; this.T = [0, 0, 0, 1, 0, 1]; this.rnd = makeRng(seed || 7); this.H = 4; this.lo = 0; this.hi = 0; this.det = false; this.fixed = -1; }
+  // Construction chapters: foundation, walls, windows, roof, details, landscape.
+  F() { this.lo = 0.02; this.hi = 0.1; return this; }
+  W(h) { if (h) this.H = h; this.lo = 0.14; this.hi = 0.55; return this; }
+  G() { this.lo = 0.5; this.hi = 0.7; return this; }
+  R() { this.lo = 0.64; this.hi = 0.8; return this; }
+  D() { this.lo = 0.78; this.hi = 0.87; return this; }
+  L() { this.lo = 0.88; this.hi = 0.96; return this; }
+  X(a, b) { this.lo = a; this.hi = b; return this; }
+  ph(y, x) { return this.hi ? lerp(this.lo, this.hi, this.lo >= 0.88 ? ((x || 0) * 0.37 % 1 + 1) % 1 : clamp(y / this.H, 0, 1)) : 0; }
+  at(x, y, z, rot, fn, k) {
+    const o = this.T, s = Math.sin(rot || 0), c = Math.cos(rot || 0), p = this.p(x, y, z);
+    this.T = [p[0], p[1], p[2], o[3] * c - o[4] * s, o[4] * c + o[3] * s, o[5] * (k || 1)];
+    fn(this); this.T = o; return this;
   }
-  // Each look has its own colors. The symbols stay, so color alone is never necessary.
-  function sunPiece(fill, dark) {
-    return svg(100, '<circle cx="50" cy="50" r="46" fill="' + fill + '" stroke="' + dark + '" stroke-width="5"/><g stroke="' + dark + '" stroke-width="8" stroke-linecap="round">' +
-      repeat(8, function (i) { return '<path d="M50 17v11" transform="rotate(' + i * 45 + ' 50 50)"/>'; }) + '</g><circle cx="50" cy="50" r="15" fill="' + dark + '"/>');
+  p(x, y, z) { const t = this.T, k = t[5]; return [t[0] + (x * t[3] + z * t[4]) * k, t[1] + y * k, t[2] + (z * t[3] - x * t[4]) * k]; }
+  tri(a, b, c, col, mat, ph) {
+    a = this.p(a[0], a[1], a[2]); b = this.p(b[0], b[1], b[2]); c = this.p(c[0], c[1], c[2]);
+    const n = norm(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]])), o = this.det ? this.d : this.a;
+    col = C(col); mat = mat || 0;
+    for (const v of [a, b, c]) o.push(v[0], v[1], v[2], n[0], n[1], n[2], col[0], col[1], col[2], mat, ph);
   }
-  function starPiece(fill, dark) {
-    return svg(100, '<circle cx="50" cy="50" r="46" fill="' + fill + '" stroke="' + dark + '" stroke-width="5"/>' +
-      '<polygon points="50,20 59,39 80,42 65,57 69,78 50,68 31,78 35,57 20,42 41,39" fill="#fff" stroke="#fff" stroke-width="5" stroke-linejoin="round"/>');
+  quad(a, b, c, d, col, mat, ph) { if (ph === undefined) ph = this.ph(Math.min(a[1], c[1]), a[0]); this.tri(a, b, c, col, mat, ph); this.tri(a, c, d, col, mat, ph); }
+  detail(fn) { const o = this.det; this.det = true; fn(this); this.det = o; return this; }
+  box(x, y, z, w, h, d, col, mat) { return this.frustum(x, y, z, w, h, d, w, d, col, mat); }
+  // Box with a different top size: mansard, pyramid, tray and wedge shapes.
+  frustum(x, y, z, w, h, d, w2, d2, col, mat, noTop) {
+    const a = w / 2, b = d / 2, e = w2 / 2, f = d2 / 2, t = y + h, ph = this.ph(y, x);
+    const p = [[x - a, y, z + b], [x + a, y, z + b], [x + a, y, z - b], [x - a, y, z - b]], q = [[x - e, t, z + f], [x + e, t, z + f], [x + e, t, z - f], [x - e, t, z - f]];
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; if (w2 + d2 > 0.001) this.quad(p[i], p[j], q[j], q[i], col, mat, ph); else this.tri(p[i], p[j], q[i], col, mat, ph); }
+    if (!noTop && w2 * d2 > 0.001) this.quad(q[0], q[1], q[2], q[3], col, mat, ph);
+    return this;
   }
-  // A molded stone: rim, sunken middle and a relief made of light and dark facets.
-  function moldedPiece(name, light, dark, edge, relief) {
-    return svg(100, '<circle cx="50" cy="50" r="47" fill="url(#' + name + '-rim)" stroke="' + edge + '" stroke-width="2"/>' +
-      '<circle cx="50" cy="50" r="37" fill="url(#' + name + '-dip)" stroke="' + edge + '" stroke-width="1.5"/>' +
-      '<circle cx="50" cy="50" r="33.500" fill="none" stroke="' + light + '" stroke-width="1.5" opacity=".7"/>' + relief(light, dark));
-  }
-  function facets(points, inner, outer, offset, light, dark) {
-    function at(radius, step) {
-      var angle = Math.PI * step / points - Math.PI / 2;
-      return (50 + radius * Math.cos(angle)).toFixed(1) + ',' + (50 + radius * Math.sin(angle)).toFixed(1);
+  gable(x, y, z, w, h, d, col, ax, end) {        // ridge along x or z
+    const a = w / 2, b = d / 2, t = y + h, ph = this.ph(y, x), e = end === undefined ? col : end;
+    const lo = 0.12;
+    if (ax === 'x') {
+      this.quad([x - a, y, z + b], [x + a, y, z + b], [x + a, t, z], [x - a, t, z], col, 0, ph); this.quad([x + a, y, z - b], [x - a, y, z - b], [x - a, t, z], [x + a, t, z], shade(col, 0.94), 0, ph);
+      this.tri([x + a * 0.94, y, z + b], [x + a * 0.94, y, z - b], [x + a * 0.94, t - lo, z], e, 0, ph); this.tri([x - a * 0.94, y, z - b], [x - a * 0.94, y, z + b], [x - a * 0.94, t - lo, z], e, 0, ph);
+    } else {
+      this.quad([x + a, y, z + b], [x + a, y, z - b], [x, t, z - b], [x, t, z + b], col, 0, ph); this.quad([x - a, y, z - b], [x - a, y, z + b], [x, t, z + b], [x, t, z - b], shade(col, 0.94), 0, ph);
+      this.tri([x - a, y, z + b * 0.94], [x + a, y, z + b * 0.94], [x, t - lo, z + b * 0.94], e, 0, ph); this.tri([x + a, y, z - b * 0.94], [x - a, y, z - b * 0.94], [x, t - lo, z - b * 0.94], e, 0, ph);
     }
-    return repeat(points * 2, function (i) {
-      var tip = i % 2 ? i + 1 : i, valley = i % 2 ? i : i + 1;
-      return '<polygon points="' + at(offset, tip) + ' ' + at(outer, tip) + ' ' + at(inner, valley) + '" fill="' + (i % 2 ? light : dark) + '"/>';
-    });
+    return this;
   }
-  function starRelief(light, dark) { return facets(5, 11, 28, 0, light, dark); }
-  function sunRelief(light, dark) {
-    return facets(8, 16, 29, 14, light, dark) + '<circle cx="50" cy="50" r="13" fill="' + light + '" stroke="' + dark + '" stroke-width="3"/>';
+  hip(x, y, z, w, h, d, col, k) { return w >= d ? this.frustum(x, y, z, w, h, d, w - d * (k || 1), 0.02, col) : this.frustum(x, y, z, w, h, d, 0.02, d - w * (k || 1), col); }
+  cyl(x, y, z, r, r2, h, n, col, mat, noTop) {
+    const ph = this.ph(y, x);
+    for (let i = 0; i < n; i++) {
+      const a = i / n * TAU, b = (i + 1) / n * TAU, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+      const p = [x + ca * r, y, z - sa * r], q = [x + cb * r, y, z - sb * r], u = [x + cb * r2, y + h, z - sb * r2], v = [x + ca * r2, y + h, z - sa * r2];
+      if (r2 > 0.001) { this.quad(p, q, u, v, col, mat, ph); if (!noTop) this.tri(v, u, [x, y + h, z], col, mat, ph); } else this.tri(p, q, v, col, mat, ph);
+    }
+    return this;
   }
-  var LOOKS = {
-    wood:    {board: '#b07a43', edge: '#5a391b', pieces: [sunPiece('#ffc526', '#8a4b00'), starPiece('#3459c9', '#14275f')]},
-    classic: {board: '#1f45dc', edge: '#12297a', pieces: [
-      moldedPiece('yellow', '#fff6b0', '#b98500', '#a87800', sunRelief), moldedPiece('red', '#ff9c92', '#8d1310', '#7d100c', starRelief)]}
-  };
-  var look = 'wood';
-  function piece(player) { return LOOKS[look].pieces[player - 1]; }
-  // A small board that shows the look the button changes to.
-  function lookIcon(name) {
-    var colors = LOOKS[name], spots = [[30, 30, 0], [70, 30, 1], [30, 70, 1], [70, 70, 0]];
-    return svg(100, '<rect x="4" y="4" width="92" height="92" rx="20" fill="' + colors.board + '" stroke="' + colors.edge + '" stroke-width="7"/>' +
-      spots.map(function (spot) {
-        return '<g transform="translate(' + (spot[0] - 18) + ' ' + (spot[1] - 18) + ') scale(.36)">' + colors.pieces[spot[2]].replace(/<\/?svg[^>]*>/g, '') + '</g>';
-      }).join(''));
+  dome(x, y, z, r, h, n, col, mat, onion) {
+    const ph = this.ph(y, x), rows = 4, R = k => onion ? r * (1 + 0.28 * Math.sin(k * Math.PI)) * Math.pow(1 - k, 0.75) : r * Math.cos(k * Math.PI / 2), Y = k => y + h * (onion ? k : Math.sin(k * Math.PI / 2));
+    for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) {
+      const a = i / n * TAU, b = (i + 1) / n * TAU, k = j / rows, m = (j + 1) / rows, r1 = R(k), r2 = R(m);
+      const p = [x + Math.cos(a) * r1, Y(k), z - Math.sin(a) * r1], q = [x + Math.cos(b) * r1, Y(k), z - Math.sin(b) * r1], u = [x + Math.cos(b) * r2, Y(m), z - Math.sin(b) * r2], v = [x + Math.cos(a) * r2, Y(m), z - Math.sin(a) * r2];
+      if (r2 > 0.01) this.quad(p, q, u, v, col, mat, ph); else this.tri(p, q, v, col, mat, ph);
+    }
+    return this;
   }
+  ball(x, y, z, r, n, col, mat, sq) { const ph = this.ph(y, x), rows = 3; sq = sq || 1;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) {
+      const a = (i + j * 0.5) / n * TAU, b = (i + 1 + j * 0.5) / n * TAU, k = -Math.PI / 2 + j / rows * Math.PI, m = k + Math.PI / rows, P = (g, l) => [x + Math.cos(g) * Math.cos(l) * r, y + Math.sin(l) * r * sq, z - Math.sin(g) * Math.cos(l) * r];
+      if (j < rows - 1) this.tri(P(a, k), P(b, m), P(a, m), col, mat, ph); if (j) this.tri(P(a, k), P(b, k), P(b, m), col, mat, ph); if (j === rows - 1) this.tri(P(a, k), P(b, k), P(a, m), col, mat, ph); if (!j) this.tri(P(a, k), P(b, m), P(a, m), col, mat, ph);
+    } return this; }
+  disc(x, y, z, r, n, col, mat, rz) { const ph = this.ph(y, x); rz = rz || r; for (let i = 0; i < n; i++) { const a = i / n * TAU, b = (i + 1) / n * TAU; this.tri([x, y, z], [x + Math.cos(a) * r, y, z - Math.sin(a) * rz], [x + Math.cos(b) * r, y, z - Math.sin(b) * rz], col, mat, ph); } return this; }
+  flat(x, y, z, w, d, col, mat) { const a = w / 2, b = d / 2; this.quad([x - a, y, z + b], [x + a, y, z + b], [x + a, y, z - b], [x - a, y, z - b], col, mat, this.ph(0, x)); return this; }
+  beam(a, b, r, col, mat, ph) {                  // square rod between two points
+    const d = norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), u = norm(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), v = cross(d, u);
+    const P = (o, i) => { const s = [[1, 1], [-1, 1], [-1, -1], [1, -1]][i]; return [0, 1, 2].map(k => o[k] + (u[k] * s[0] + v[k] * s[1]) * r); };
+    if (ph === undefined) ph = this.ph(Math.min(a[1], b[1]), a[0]);
+    for (let i = 0; i < 4; i++) this.quad(P(a, i), P(a, (i + 1) % 4), P(b, (i + 1) % 4), P(b, i), col, mat, ph);
+    return this;
+  }
+  path(pts, r, col, mat, seq) { for (let i = 1; i < pts.length; i++) this.beam(pts[i - 1], pts[i], r, col, mat, seq ? lerp(seq[0], seq[1], i / pts.length) : undefined); return this; }
+  ribbon(pts, w, y, col, mat, seq) { for (let i = 1; i < pts.length; i++) {
+    const g = j => { const a = pts[Math.max(0, j - 1)], b = pts[Math.min(pts.length - 1, j + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l * w / 2, (b[0] - a[0]) / l * w / 2]; };
+    const p = pts[i - 1], q = pts[i], m = g(i - 1), n = g(i);
+    this.quad([p[0] + m[0], y, p[1] + m[1]], [q[0] + n[0], y, q[1] + n[1]], [q[0] - n[0], y, q[1] - n[1]], [p[0] - m[0], y, p[1] - m[1]], col, mat, seq ? lerp(seq[0], seq[1], i / pts.length) : this.ph(0, p[0])); } return this; }
 
-  function eyes(x1, x2, y) {
-    return [x1, x2].map(function (x) {
-      return '<circle cx="' + x + '" cy="' + y + '" r="5.5" fill="#2b1a10"/><circle cx="' + (x + 1.8) + '" cy="' + (y - 2) + '" r="1.8" fill="#fff"/>';
-    }).join('');
-  }
-  function cheeks(x1, x2, y) { return '<g fill="#ffab99"><circle cx="' + x1 + '" cy="' + y + '" r="5"/><circle cx="' + x2 + '" cy="' + y + '" r="5"/></g>'; }
-  function smile(y) { return '<path d="M42 ' + y + 'q8 9 16 0" fill="none" stroke="#2b1a10" stroke-width="3.5" stroke-linecap="round"/>'; }
-  var ART = {
-    hedgehog: '<path d="M50 6l8 9 11-5 3 12 13 0-2 12 11 6-7 11 7 11-11 6 2 13-13 0-5 9H33l-5-9-13 0 2-13-11-6 7-11-7-11 11-6-2-12 13 0 3-12 11 5z" fill="#7a4d2a" stroke="#4b2c15" stroke-width="3" stroke-linejoin="round"/>' +
-      '<circle cx="27" cy="38" r="8" fill="#c98f5e"/><circle cx="73" cy="38" r="8" fill="#c98f5e"/><ellipse cx="50" cy="59" rx="28" ry="26" fill="#f5d3a5"/>' +
-      eyes(40, 60, 53) + '<ellipse cx="50" cy="63" rx="5.5" ry="4.5" fill="#2b1a10"/>' + cheeks(32, 68, 66) + smile(71),
-    cat: '<path d="M18 48L20 12 42 27zM82 48L80 12 58 27z" fill="#8c7bd1" stroke="#463a80" stroke-width="3" stroke-linejoin="round"/><path d="M25 33l1-12 9 7zM75 33l-1-12-9 7z" fill="#ffc2cf"/>' +
-      '<ellipse cx="50" cy="56" rx="37" ry="33" fill="#a797e6" stroke="#463a80" stroke-width="3"/><ellipse cx="50" cy="68" rx="18" ry="14" fill="#efeaff"/>' +
-      eyes(36, 64, 51) + '<path d="M45 61h10l-5 6z" fill="#e0607c"/>' + cheeks(25, 75, 63) + smile(71) +
-      '<g stroke="#463a80" stroke-width="2.5" stroke-linecap="round"><path d="M27 70l-15-2M28 75l-14 4M73 70l15-2M72 75l14 4"/></g>',
-    robot: '<path d="M50 22V11" stroke="#2c5a63" stroke-width="4"/><circle cx="50" cy="9" r="6" fill="#ff8b5e" stroke="#2c5a63" stroke-width="3"/>' +
-      '<rect x="6" y="43" width="12" height="24" rx="6" fill="#ff8b5e" stroke="#2c5a63" stroke-width="3"/><rect x="82" y="43" width="12" height="24" rx="6" fill="#ff8b5e" stroke="#2c5a63" stroke-width="3"/>' +
-      '<rect x="15" y="22" width="70" height="66" rx="20" fill="#7fd1cf" stroke="#2c5a63" stroke-width="3"/><rect x="24" y="33" width="52" height="44" rx="14" fill="#eafffb"/>' +
-      eyes(39, 61, 50) + cheeks(32, 68, 60) + smile(62)
-  };
-  // Plain figures for the classic look, in the color of the player's stones.
-  function person(color) {
-    return '<circle cx="50" cy="32" r="18" fill="url(#' + color + '-rim)"/><path d="M14 88c0-22 14-34 36-34s36 12 36 34z" fill="url(#' + color + '-rim)"/>';
-  }
-  var PLAIN = {
-    hedgehog: person('yellow'), cat: person('red'),
-    robot: '<rect x="14" y="18" width="72" height="50" rx="7" fill="url(#red-rim)"/><rect x="21" y="25" width="58" height="36" rx="3" fill="#fff"/>' +
-      '<g fill="#c9302a"><circle cx="39" cy="43" r="5"/><circle cx="61" cy="43" r="5"/><path d="M43 68h14l3 12h10v6H30v-6h10z"/></g>'
-  };
-  function character(name) { return svg(100, (look === 'classic' ? PLAIN : ART)[name], 'character'); }
-  function lineIcon(d) { return svg(48, '<path d="' + d + '" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>'); }
-  var ICONS = {
-    back: lineIcon('M28 10L14 24l14 14M15 24h22'),
-    restart: lineIcon('M38 24a14 14 0 1 1-4-10M35 5v10H25'),
-    hint: lineIcon('M18 35c0-6-7-8-7-17a13 13 0 0 1 26 0c0 9-7 11-7 17zM19 43h10'),
-    home: lineIcon('M7 23L24 8l17 15M12 20v20h24V20M20 40V29h8v11'),
-    help: lineIcon('M16 17a8 8 0 1 1 12 7c-3 2-4 3-4 7M24 40v.1'),
-    skip: svg(48, '<path d="M8 11l15 13L8 37zM24 11l15 13-15 13z" fill="currentColor"/><path d="M42 11v26" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>')
-  };
-  var LEVEL_STAR = svg(100, '<polygon points="50,8 63,36 94,40 71,61 77,92 50,77 23,92 29,61 6,40 37,36" fill="#ffd23c" stroke="#8a4b00" stroke-width="6" stroke-linejoin="round"/>');
-  var HAND = svg(100, '<path d="M38 92C28 80 18 68 14 58c-3-8 6-12 12-5l8 9V18c0-11 15-11 15 0v24c14-3 34 1 36 13 1 14-3 25-9 37z" fill="#ffe0bd" stroke="#5a391b" stroke-width="5" stroke-linejoin="round"/>');
-  var ARROW = svg(48, '<path d="M17 6h14v17h11L24 43 6 23h11z" fill="#fff" stroke="#1f6b2b" stroke-width="4" stroke-linejoin="round"/>');
-
-  /* ===== Board drawing. The rules never depend on it. ===== */
-  var FRAME = 9;
-  function BoardView(root, cols, rows) {
-    this.root = root; this.cols = cols; this.rows = rows;
-    root.className = 'board';
-    root.innerHTML = '<div class="back"></div><div class="lane"></div><div class="pieces"></div><div class="face"></div><div class="marks"></div><div class="columns"></div>';
-    this.layer = {};
-    ['back', 'lane', 'pieces', 'face', 'marks', 'columns'].forEach(function (name) {
-      this.layer[name] = root.querySelector('.' + name);
-    }, this);
-    this.pieces = {};
-    this.selected = -1;
-  }
-  BoardView.prototype = {
-    constructor: BoardView,
-    // Fits the board and one free row above it into its parent.
-    fit: function () {
-      var area = this.root.parentNode, width = area.clientWidth, height = area.clientHeight;
-      if (!width || !height) return;
-      var tray = look === 'classic' ? 0.5 : 0;                    // height of the tray in rows
-      var maxCol = Math.floor((width - 2 * FRAME) / this.cols);
-      this.cell = Math.max(20, Math.min(maxCol, Math.floor((height - 2 * FRAME) / (this.rows + 1 + tray)), 140));
-      this.col = Math.min(maxCol, Math.max(this.cell, 56));       // keep touch columns wide
-      var w = this.col * this.cols, h = this.cell * this.rows;
-      this.root.style.width = w + 2 * FRAME + 'px';
-      this.root.style.height = h + this.cell + 2 * FRAME + 'px';
-      this.root.style.left = Math.floor((width - w - 2 * FRAME) / 2) + 'px';
-      this.root.style.top = Math.floor((height - h - this.cell * (1 + tray) - 2 * FRAME) / 2) + 'px';
-      for (var name in this.layer) {
-        var style = this.layer[name].style, tall = name === 'columns';
-        style.left = FRAME + 'px'; style.width = w + 'px';
-        style.top = (tall ? 0 : this.cell + FRAME) + 'px'; style.height = h + (tall ? this.cell + FRAME : 0) + 'px';
+  /* ----- Architectural components ----- */
+  // Windows with frame, glass and sill on the four sides of a box.
+  windows(x, y, z, w, d, floors, fh, o) {
+    const ww = o.ww || 0.34, wh = o.wh || 0.55, sp = o.sp || 0.8, up = o.up || 0.25, frame = o.frame === undefined ? 0xf6f0e2 : o.frame, glass = o.glass || 0x4a7f9c, sides = o.sides || 'fblr';
+    const S = {f: [0, 1, w, d / 2], b: [0, -1, w, d / 2], r: [1, 0, d, w / 2], l: [-1, 0, d, w / 2]};
+    for (const k of sides) {
+      const [nx, nz, len, off] = S[k], n = Math.max(1, Math.floor((len - 0.3) / sp)), gap = len / n;
+      for (let f = 0; f < floors; f++) for (let i = 0; i < n; i++) {
+        if (o.skip && k === 'f' && f === 0 && Math.abs(i - (n - 1) / 2) < o.skip) continue;
+        const u = -len / 2 + gap * (i + 0.5), yy = y + f * fh + up, ph = this.ph(yy, u);
+        const P = (a, h, e) => [x + nx * (off + e) + nz * (u + a), yy + h, z + nz * (off + e) - nx * (u + a)];
+        const rect = (hw, a, b, e, col, m) => this.quad(P(-hw, a, e), P(hw, a, e), P(hw, b, e), P(-hw, b, e), col, m, ph);
+        if (frame !== null) rect(ww / 2 + 0.06, -0.05, wh + 0.06, 0.02, frame);
+        const lit = MAT.WIN + this.rnd() * 0.9;
+        rect(ww / 2, 0, wh, 0.035, glass, lit);
+        if (o.arch) { const N = 5; for (let j = 0; j < N; j++) { const q = j / N * Math.PI, r = (j + 1) / N * Math.PI, A = (g, R, e) => P(Math.cos(g) * R, wh + Math.sin(g) * R, e); this.tri(P(0, wh, 0.021), A(q, ww / 2 + 0.06, 0.021), A(r, ww / 2 + 0.06, 0.021), frame, 0, ph); this.tri(P(0, wh, 0.036), A(q, ww / 2, 0.036), A(r, ww / 2, 0.036), glass, lit, ph); } }
+        this.detail(() => {
+          if (o.mull !== false && frame !== null) rect(0.02, 0, wh, 0.045, frame);
+          if (o.shutter) for (const s of [-1, 1]) { const c = s * (ww / 2 + 0.12); this.quad(P(c - 0.07, 0, 0.03), P(c + 0.07, 0, 0.03), P(c + 0.07, wh, 0.03), P(c - 0.07, wh, 0.03), o.shutter, 0, ph + 0.02); }
+          if (o.balc !== undefined && k === (o.balcSide || 'f') && f > 0 && i % (o.every || 1) === 0) {
+            const bw = Math.min(gap * 0.88, ww + 0.36), a = -bw / 2, b = bw / 2, e = 0.3, bp = ph + 0.03;
+            this.quad(P(a, -0.12, 0), P(b, -0.12, 0), P(b, -0.12, e), P(a, -0.12, e), shade(o.balc, 0.8), 0, bp); this.quad(P(a, -0.12, e), P(b, -0.12, e), P(b, 0.13, e), P(a, 0.13, e), o.balc, 0, bp);
+            this.quad(P(a, -0.12, 0), P(a, -0.12, e), P(a, 0.13, e), P(a, 0.13, 0), o.balc, 0, bp); this.quad(P(b, -0.12, e), P(b, -0.12, 0), P(b, 0.13, 0), P(b, 0.13, e), o.balc, 0, bp);
+            if (o.flowers) for (let j = 0; j < 3; j++) this.quad(P(a + bw * j / 3, 0.1, e + 0.03), P(a + bw * (j + 0.8) / 3, 0.1, e + 0.03), P(a + bw * (j + 0.8) / 3, 0.22, e + 0.05), P(a + bw * j / 3, 0.22, e + 0.05), [0xe0483e, 0xf2a0b6, 0xe0483e][j], 0, bp + 0.05);
+          }
+        });
       }
-      this.layer.face.style.backgroundSize = this.col + 'px ' + this.cell + 'px';
-      if (tray) this.drawPlastic(w, h, tray * this.cell, Math.min(this.cell * 0.3, parseInt(this.root.style.left, 10) + area.offsetLeft));
-      Array.prototype.forEach.call(this.root.querySelectorAll('.item'), this.place, this);
-      Array.prototype.forEach.call(this.layer.columns.children, function (button, i) {
-        button.style.left = i * this.col + 'px'; button.style.width = this.col + 'px';
-      }, this);
-      if (this.beam) this.placeBeam();
-    },
-    // The classic board: wall with real holes, molded rings, side posts and a tray.
-    drawPlastic: function (w, h, tray, overhang) {
-      var F = FRAME, W = w + 2 * F, H = h + 2 * F, radius = this.cell * 0.4, line = this.cell * 0.06;
-      var holes = '', rings = '', depth = '';
-      for (var row = 0; row < this.rows; row++) for (var col = 0; col < this.cols; col++) {
-        var x = F + (col + 0.5) * this.col, y = F + (row + 0.5) * this.cell;
-        holes += 'M' + (x - radius) + ' ' + y + 'a' + radius + ' ' + radius + ' 0 1 0 ' + 2 * radius + ' 0a' + radius + ' ' + radius + ' 0 1 0 ' + -2 * radius + ' 0z';
-        rings += '<circle cx="' + x + '" cy="' + y + '" r="' + (radius + line / 2) + '"/>';
-        depth += '<circle cx="' + (x - radius * 0.13) + '" cy="' + (y + radius * 0.09) + '" r="' + radius * 0.96 + '"/>';
-      }
-      var open = '<svg style="left:' + -F + 'px;top:' + -F + 'px;width:' + W + 'px;height:' + H + 'px" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true" focusable="false">';
-      this.layer.back.innerHTML = open + '<rect x="2" y="2" width="' + (W - 4) + '" height="' + (H - 4) + '" rx="5" fill="#12297a"/><g fill="#fbfcfe">' + depth + '</g></svg>';
-      var left = -overhang, right = W + overhang, slope = tray * 0.35;
-      this.layer.face.innerHTML = open +
-        '<ellipse cx="' + W / 2 + '" cy="' + (H + tray) + '" rx="' + W * 0.54 + '" ry="' + tray * 0.16 + '" fill="#1b2a4a" opacity=".16"/>' +
-        '<path fill="url(#plastic)" fill-rule="evenodd" d="M5 0H' + (W - 5) + 'q5 0 5 5V' + H + 'H0V5q0-5 5-5z' + holes + '"/>' +
-        '<g fill="none" stroke="url(#ring)" stroke-width="' + line + '">' + rings + '</g>' +
-        '<path d="M1.500 ' + H + 'V6q0-4.500 4.500-4.500H' + (W - 6) + '" fill="none" stroke="#8ea9ff" stroke-width="2" opacity=".8"/>' +
-        '<path d="M' + left + ' ' + (H - 2) + 'H' + right + 'L' + (right - slope) + ' ' + (H + tray) + 'H' + (left + slope) + 'z" fill="url(#tray)"/>' +
-        '<path d="M' + left + ' ' + (H - 1) + 'H' + right + '" stroke="#7d9cff" stroke-width="3" stroke-linecap="round"/></svg>';
-    },
-    place: function (node) {
-      var gap = Math.round(this.cell * 0.05), size = this.cell - 2 * gap;
-      node.style.left = node.col * this.col + (this.col - size) / 2 + 'px';
-      node.style.top = node.row * this.cell + gap + 'px';
-      node.style.width = node.style.height = size + 'px';
-    },
-    item: function (layer, name, row, col, html) {
-      var node = document.createElement('div');
-      node.className = 'item ' + name;
-      node.row = row; node.col = col; node.innerHTML = html;
-      this.place(node);
-      this.layer[layer].appendChild(node);
-      return node;
-    },
-    add: function (row, col, player, still) {
-      var node = this.item('pieces', 'piece', row, col, piece(player));
-      this.pieces[row * this.cols + col] = node;
-      if (still || reducedMotion()) return;
-      var ms = 220 + row * 45;
-      node.style.webkitTransform = node.style.transform = 'translate3d(0,' + -(row + 1) * this.cell + 'px,0)';
-      node.offsetWidth;                                           // start the transition from here
-      node.style.transition = 'transform ' + ms + 'ms cubic-bezier(.5,0,.9,.6)';
-      node.style.webkitTransform = node.style.transform = 'translate3d(0,0,0)';
-      setTimeout(function () { node.className += ' landed'; }, ms);
-    },
-    select: function (col, player) {
-      if (col === this.selected) return;
-      this.selected = col;
-      this.layer.lane.innerHTML = '';
-      this.beam = null;
-      if (col < 0) return;
-      this.beam = document.createElement('div');
-      this.beam.className = 'beam';
-      this.layer.lane.appendChild(this.beam);
-      this.placeBeam();
-      this.item('lane', 'waiting', -1, col, piece(player));
-    },
-    placeBeam: function () {
-      this.beam.style.left = this.selected * this.col + 'px';
-      this.beam.style.width = this.col + 'px';
-      this.beam.style.height = this.rows * this.cell + 'px';
-    },
-    showHint: function (hint, player) {
-      this.clearHint();
-      this.item('marks', 'ghost', hint.row, hint.col, piece(player));
-      this.item('marks', 'arrow', -1, hint.col, ARROW);
-      hint.line.forEach(function (i) { this.pieces[i].classList.add('related'); }, this);
-    },
-    clearHint: function () {
-      this.layer.marks.innerHTML = '';
-      for (var i in this.pieces) this.pieces[i].classList.remove('related');
-    },
-    highlight: function (cells) {
-      if (cells.length) this.root.classList.add('finished');       // a draw keeps all pieces bright
-      cells.forEach(function (i) { this.pieces[i].classList.add('winner'); }, this);
-    },
-    wiggle: function (col) {
-      for (var row = 0; row < this.rows; row++) {
-        var node = this.pieces[row * this.cols + col];
-        if (!node) continue;
-        node.classList.remove('landed', 'wiggle');
-        node.offsetWidth;
-        node.classList.add('wiggle');
-      }
-    },
-    columnAt: function (clientX) {
-      var col = Math.floor((clientX - this.layer.columns.getBoundingClientRect().left) / this.col);
-      return col >= 0 && col < this.cols ? col : -1;
     }
-  };
+    return this;
+  }
+  // A complete building block: walls, plinth, floor bands and windows. Returns the top height.
+  block(x, z, w, d, floors, o) {
+    const y = o.y || 0.1, fh = o.fh || 1, h = floors * fh;
+    if (!o.y) { this.F(); this.box(x, 0, z, w + 0.3, 0.22, d + 0.3, o.plinth || 0xa9a297); }
+    this.W(Math.max(this.H, y + h));
+    for (let f = 0; f < floors; f++) this.box(x, y + f * fh, z, w, fh, d, f === 0 && o.base ? o.base : o.wall);
+    if (o.trim !== undefined) for (let f = 1; f <= floors; f++) if (f % (o.band || 1) === 0) this.box(x, y + f * fh - 0.06, z, w + 0.12, 0.1, d + 0.12, o.trim);
+    if (o.quoin !== undefined) for (const s of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) this.box(x + s[0] * w / 2, y, z + s[1] * d / 2, 0.22, h, 0.22, o.quoin);
+    if (o.win) { this.G(); this.windows(x, y, z, w, d, floors, fh, o.win); }
+    return y + h;
+  }
+  porch(x, z, w, d, h, col, roof) {
+    this.D();
+    for (let i = 0; i < 3; i++) this.box(x, 0.08 * i, z + d / 2 + 0.42 - i * 0.14, w, 0.08, 0.3, 0xd9d2c3);
+    const n = Math.max(2, Math.round(w / 0.8));
+    for (let i = 0; i < n; i++) this.cyl(x - w / 2 + 0.15 + (w - 0.3) * i / (n - 1), 0.1, z + d / 2 - 0.12, 0.09, 0.07, h, 7, col);
+    this.box(x, h, z, w + 0.2, 0.18, d + 0.1, roof || col);
+    this.box(x, 0.1, z - d / 2 + 0.04, w * 0.45, h * 0.72, 0.08, 0xffd98a, MAT.LAMP); this.glow(x, h * 0.6, z + 0.2, 1.5, 0xffc873); return this;
+  }
+  stairs(x, z, w, n, col) { for (let i = 0; i < n; i++) this.box(x, 0, z + i * 0.18, w, 0.12 * (n - i), 0.18, col || 0xd9d2c3); return this; }
+  scaffoldFor(fp, col) {                        // structural frame and scaffolding
+    const [x, z, w, d, h] = fp, nx = Math.max(2, Math.round(w / 1.4)), nz = Math.max(2, Math.round(d / 1.4)), ny = Math.max(2, Math.round(h / 1.1)), W = w + 0.7, D = d + 0.7;
+    const P = (y) => lerp(0.1, 0.52, y / h), at = (i, n, s) => -s / 2 + s * i / n;
+    for (let j = 0; j < ny; j++) { const y0 = h * j / ny, y1 = h * (j + 1) / ny, ph = P(y0);
+      for (let i = 0; i <= nx; i++) for (const s of [-1, 1]) { this.beam([x + at(i, nx, W), y0, z + s * D / 2], [x + at(i, nx, W), y1, z + s * D / 2], 0.035, col, 4, ph); if (i < nx) { this.beam([x + at(i, nx, W), y1, z + s * D / 2], [x + at(i + 1, nx, W), y1, z + s * D / 2], 0.03, col, 4, ph + 0.02); if ((i + j) % 2) this.beam([x + at(i, nx, W), y0, z + s * D / 2], [x + at(i + 1, nx, W), y1, z + s * D / 2], 0.02, col, 4, ph + 0.03); } }
+      for (let i = 0; i <= nz; i++) for (const s of [-1, 1]) { this.beam([x + s * W / 2, y0, z + at(i, nz, D)], [x + s * W / 2, y1, z + at(i, nz, D)], 0.035, col, 4, ph); if (i < nz) this.beam([x + s * W / 2, y1, z + at(i, nz, D)], [x + s * W / 2, y1, z + at(i + 1, nz, D)], 0.03, col, 4, ph + 0.02); }
+      this.lo = this.hi = ph + 0.03; this.box(x, y1 - 0.05, z + D / 2, W, 0.05, 0.3, 0xc79a5b); this.box(x + W / 2, y1 - 0.05, z, 0.3, 0.05, D, 0xc79a5b); }
+    return this;
+  }
 
-  /* ===== Tutorial: horizontal, vertical and both diagonals ===== */
-  // Pictures from top to bottom: X = sun, O = star, ? = the demonstrated tap.
-  var SCENES = [
-    ['.....', '.....', 'OO...', 'XXX?.'],
-    ['..?..', '..X..', '..XO.', '.OXO.'],
-    ['...?.', '..XO.', '.XOO.', 'XOXO.'],
-    ['.?...', '.OX..', '.OOX.', '.OXOX']
-  ];
-  var tutorial = {
-    timers: [], view: null, next: null,
-    wait: function (fn, ms) { this.timers.push(setTimeout(fn, ms)); },
-    stop: function () { this.timers.forEach(clearTimeout); this.timers = []; },
-    show: function (number) {
-      var self = this, scene = SCENES[number], rows = scene.length, cols = scene[0].length;
-      var view = this.view = new BoardView($('demo'), cols, rows), tap, suns = [];
-      this.stop();
-      view.fit();
-      scene.join('').split('').forEach(function (mark, i) {
-        var row = Math.floor(i / cols), col = i % cols;
-        if (mark === '?') tap = {row: row, col: col};
-        if (mark === '?' || mark === 'X') suns.push(i);
-        if (mark === 'X' || mark === 'O') view.add(row, col, mark === 'X' ? 1 : 2, true);
-      });
-      view.select(tap.col, 1);
-      view.item('marks', 'pointer', -1, tap.col, HAND);
-      $('caption').textContent = t('tutTap');
-      this.wait(function () {
-        view.clearHint(); view.select(-1);
-        view.add(tap.row, tap.col, 1);
-        $('caption').textContent = t('tutFour');
-      }, 1900);
-      this.wait(function () {
-        view.highlight(Core.allLines({cols: cols, rows: rows}).filter(function (line) {
-          return line.every(function (i) { return suns.indexOf(i) >= 0; });
-        })[0]);
-        $('caption').textContent = t('tutDone');
-      }, 2700);
-      this.wait(function () { self.show((number + 1) % SCENES.length); }, 5200);
+  /* ----- Landscape ----- */
+  pine(x, z, s, y, col) { y = y || 0; const c = col || 0x2f6b46, k = 0.85 + this.rnd() * 0.3; this.cyl(x, y, z, 0.1 * s, 0.07 * s, 0.6 * s, 5, 0x6b4a30); for (let i = 0; i < 3; i++) this.cyl(x, y + (0.4 + i * 0.55) * s, z, (0.72 - i * 0.19) * s, 0, 0.95 * s, 7, shade(c, k + i * 0.1), MAT.LEAF); return this; }
+  tree(x, z, s, col, y) { y = y || 0; const k = 0.88 + this.rnd() * 0.24; this.cyl(x, y, z, 0.09 * s, 0.07 * s, 0.8 * s, 5, 0x6b4a30); this.ball(x, y + 1.2 * s, z, 0.62 * s, 7, shade(col || 0x5f9a45, k), MAT.LEAF, 0.9); this.ball(x + 0.3 * s, y + 0.95 * s, z + 0.2 * s, 0.38 * s, 6, shade(col || 0x5f9a45, k * 0.92), MAT.LEAF); return this; }
+  cypress(x, z, s, y) { y = y || 0; this.cyl(x, y, z, 0.06 * s, 0.05 * s, 0.3 * s, 5, 0x6b4a30); this.cyl(x, y + 0.25 * s, z, 0.24 * s, 0.2 * s, 1.1 * s, 7, 0x3e6b3f, MAT.LEAF); this.cyl(x, y + 1.35 * s, z, 0.2 * s, 0, 0.9 * s, 7, 0x467647, MAT.LEAF); return this; }
+  palm(x, z, s, y) { y = y || 0; const a = this.rnd() * TAU, lx = Math.cos(a) * 0.3 * s, lz = Math.sin(a) * 0.3 * s, top = [x + lx, y + 2 * s, z + lz], ph = this.ph(0, x);
+    this.beam([x, y, z], [x + lx * 0.4, y + 1.1 * s, z + lz * 0.4], 0.07 * s, 0x9a7650, 0, ph); this.beam([x + lx * 0.4, y + 1.1 * s, z + lz * 0.4], top, 0.055 * s, 0xa5825a, 0, ph);
+    for (let i = 0; i < 8; i++) { const b = a + i / 8 * TAU, c = Math.cos(b), d = Math.sin(b), m = [top[0] + c * 0.55 * s, top[1] + 0.18 * s, top[2] + d * 0.55 * s], e = [top[0] + c * 1.05 * s, top[1] - 0.3 * s, top[2] + d * 1.05 * s], n = [-d * 0.13 * s, 0, c * 0.13 * s], g = i % 2 ? 0x4f9a4c : 0x3f8a48;
+      this.quad(top, [m[0] + n[0], m[1] - 0.05, m[2] + n[2]], m, top, g, MAT.LEAF, ph); this.quad(top, m, [m[0] - n[0], m[1] - 0.05, m[2] - n[2]], top, g, MAT.LEAF, ph); this.tri([m[0] + n[0], m[1] - 0.05, m[2] + n[2]], e, [m[0] - n[0], m[1] - 0.05, m[2] - n[2]], g, MAT.LEAF, ph); }
+    return this; }
+  bamboo(x, z, s) { for (let i = 0; i < 5; i++) { const a = x + (this.rnd() - 0.5) * 0.5, b = z + (this.rnd() - 0.5) * 0.5, h = (1.5 + this.rnd()) * s; this.cyl(a, 0, b, 0.035, 0.03, h, 4, 0x8bb04e); this.cyl(a, h * 0.6, b, 0.16 * s, 0, h * 0.5, 4, 0x7fae4a, MAT.LEAF); } return this; }
+  bush(x, z, s, col, y) { return this.ball(x, (y || 0) + 0.12 * s, z, 0.3 * s, 6, shade(col || 0x4f8a45, 0.9 + this.rnd() * 0.2), MAT.LEAF, 0.8); }
+  rock(x, z, s, y, col) { return this.ball(x, (y || 0) + 0.1 * s, z, 0.4 * s, 5, shade(col || 0x9b978f, 0.85 + this.rnd() * 0.25), 0, 0.7 + this.rnd() * 0.4); }
+  flowers(x, z, w, d, cols) { this.detail(() => { const n = Math.round(w * d * 9); for (let i = 0; i < n; i++) this.box(x + (this.rnd() - 0.5) * w, 0.05, z + (this.rnd() - 0.5) * d, 0.09, 0.1 + this.rnd() * 0.06, 0.09, cols[i % cols.length], MAT.LEAF); }); return this; }
+  hedge(x, z, w, d, h) { return this.box(x, 0, z, w, h || 0.35, d, 0x3f7a42, MAT.LEAF); }
+  lamp(x, z, h, col, y) { h = h || 1.1; y = y || 0; this.detail(() => { this.cyl(x, y, z, 0.035, 0.025, h, 5, 0x2c3440, 4); this.ball(x, y + h + 0.06, z, 0.09, 6, col || 0xffe2a0, MAT.LAMP); }); this.glow(x, y + h + 0.06, z, 1, col || 0xffd488); return this; }
+  parasol(x, z, col, y) { y = y || 0; this.cyl(x, y, z, 0.02, 0.02, 0.6, 4, 0xf4eee0); this.cyl(x, y + 0.52, z, 0.36, 0, 0.18, 8, col); this.detail(() => { for (const s of [-0.22, 0.22]) this.box(x + s, y + 0.06, z + 0.32, 0.16, 0.07, 0.46, 0xfffaf0); }); return this; }
+  pool(x, z, w, d, round, col) { const c = col || 0x37b9d6; if (round) { this.cyl(x, 0, z, w / 2 + 0.16, w / 2 + 0.12, 0.13, 18, 0xf1e9d8); this.disc(x, 0.15, z, w / 2, 18, c, MAT.WATER); } else { this.box(x, 0, z, w + 0.32, 0.12, d + 0.32, 0xf1e9d8); this.flat(x, 0.14, z, w, d, c, MAT.WATER); } return this; }
+  person(x, z, col, y) { return this.detail(() => { y = y || 0; this.cyl(x, y, z, 0.07, 0.05, 0.24, 5, col); this.ball(x, y + 0.3, z, 0.055, 5, 0xe8b890); }); }
+  glow(x, y, z, size, col) { const p = this.p(x, y, z); col = C(col); this.gl.push(p[0], p[1], p[2], 0, 0, 0, this.rnd(), 0, 0, size, col[0], col[1], col[2]); return this; }
+  // Stateless particles: the graphics card computes their path from the time.
+  spray(x, y, z, vx, vy, vz, n, life, g, size, col, sp) { const p = this.p(x, y, z), t = this.T; col = C(col); sp = sp === undefined ? 0.15 : sp;
+    for (let i = 0; i < n; i++) { const a = vx + (this.rnd() - 0.5) * sp, c = vz + (this.rnd() - 0.5) * sp; this.fx.push(p[0], p[1], p[2], a * t[3] + c * t[4], vy * (0.85 + this.rnd() * 0.3), c * t[3] - a * t[4], this.rnd(), life, g, size, col[0], col[1], col[2]); } return this; }
+  fountain(x, z, r, jets) {
+    this.cyl(x, 0, z, r, r, 0.22, 14, 0xe9e1cf); this.disc(x, 0.24, z, r * 0.88, 14, 0x4cc3dc, MAT.WATER); this.cyl(x, 0.2, z, r * 0.14, r * 0.1, 0.5, 8, 0xe9e1cf); this.cyl(x, 0.62, z, r * 0.16, r * 0.42, 0.1, 10, 0xf3ecdc);
+    this.spray(x, 0.75, z, 0, 2.4 * Math.sqrt(r), 0, 40, 0.95, -5, 0.13, 0xdff6ff, 0.6 * r); jets = jets || 0;
+    for (let i = 0; i < jets; i++) { const a = i / jets * TAU; this.spray(x + Math.cos(a) * r * 0.8, 0.25, z + Math.sin(a) * r * 0.8, -Math.cos(a) * r * 0.75, 2.2, -Math.sin(a) * r * 0.75, 14, 0.9, -4.8, 0.1, 0xdff6ff, 0.1); }
+    this.glow(x, 0.5, z, 2 * r, 0x8fe3ff); return this;
+  }
+}
+
+/* ==================== 8. RENDERING ENGINE (WebGL) ==================== */
+const GL = {
+  gl: null, ok: false, meshes: [], quality: 'medium', scale: 1,
+  init(canvas) {
+    this.canvas = canvas;
+    let gl = null;
+    if (/[?&]flat\b/.test(location.search)) return false;      // test switch for the simplified view
+    try { const o = {antialias: true, alpha: false, powerPreference: 'high-performance'}; gl = canvas.getContext('webgl', o) || canvas.getContext('experimental-webgl', o); } catch (e) { gl = null; }
+    if (!gl) return false;
+    this.gl = gl;
+    try { this.setup(); } catch (e) { console.warn('WebGL setup failed', e); return false; }
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.ok = false; });
+    canvas.addEventListener('webglcontextrestored', () => { this.setup(); this.meshes.forEach(m => this.upload(m)); if (this.atlas) this.texture(this.atlas); });
+    return true;
+  },
+  program(vs, fs) {
+    const gl = this.gl, p = gl.createProgram(), pre = 'precision highp float;\n';
+    [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].forEach(([k, src]) => { const s = gl.createShader(k); gl.shaderSource(s, pre + src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); });
+    ['aP', 'aN', 'aC', 'aM'].forEach((n, i) => gl.bindAttribLocation(p, i, n));
+    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
+    const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
+    return {p, u};
+  },
+  setup() {
+    const gl = this.gl;
+    // The construction phase moves each part into place: ground parts rise, building parts are lowered.
+    const BUILD = `attribute vec3 aP;attribute vec3 aN;attribute vec3 aC;attribute vec2 aM;uniform mat4 uM,uVP,uL;uniform float uB,uT;
+      vec4 place(){vec3 p=aP;float k=clamp((uB-aM.y)/.055,0.,1.);if(aM.x>4.5&&aM.x<5.5){p.x+=sin(uT*1.4+p.x*.7+p.z)*.022*min(p.y,2.5);}
+      if(k<1.){float r=1.-k;p.y+=(aM.y<.12||aM.y>.875)?-r*r*1.6:r*r*2.6;}vec4 w=uM*vec4(p,1.);if(uB<aM.y)w=vec4(0.,-900.,0.,1.);return w;}`;
+    this.main = this.program(BUILD + `varying vec3 vP,vN,vC;varying float vM;varying vec4 vS;
+      void main(){vec4 w=place();vP=w.xyz;vN=mat3(uM)*aN;vC=aC;vM=aM.x;vS=uL*w;gl_Position=uVP*w;}`,
+    `varying vec3 vP,vN,vC;varying float vM;varying vec4 vS;uniform sampler2D uS;uniform vec3 uSun,uEye,uTint;uniform float uT,uNight,uGhost,uTop,uShadow;uniform vec2 uFog;
+      float un(vec4 c){return dot(c,vec4(1.,1./255.,1./65025.,1./16581375.));}
+      float sh(vec3 n){if(uShadow<.5)return 1.;vec3 s=vS.xyz*.5+.5;if(s.x<.0||s.x>1.||s.y<.0||s.y>1.)return 1.;float b=.0011+.0022*(1.-max(dot(n,uSun),0.)),r=0.;
+        for(int i=0;i<4;i++){vec2 o=vec2(i<2?-.6:.6,(i==0||i==2)?-.6:.6)/uShadow;r+=step(s.z-b,un(texture2D(uS,s.xy+o)));}return r*.25;}
+      vec3 sky(vec3 d){vec3 a=mix(vec3(.80,.88,.93),vec3(.33,.58,.82),clamp(d.y*1.6,0.,1.)),b=mix(vec3(.13,.13,.25),vec3(.02,.03,.10),clamp(d.y*1.6,0.,1.));return mix(a,b,uNight);}
+      void main(){if(vP.y>uTop)discard;vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;vec3 V=normalize(uEye-vP),c=vC;float m=floor(vM+.001),e=0.,sp=0.,gl=0.;
+        if(uGhost>0.){float f=.25+.75*pow(1.-abs(dot(n,V)),1.5);float g=step(.9,fract(vP.y*2.))*.35+step(.94,fract(vP.x*1.5))*.2;gl_FragColor=vec4(mix(vec3(.05,.30,.78),vec3(.70,.93,1.),clamp(f*.6+g-.1,0.,1.)),min(1.,uGhost*(.72+f*.3+g*.5)));return;}
+        if(m==7.||m==8.)c=uTint;
+        if(m==3.){vec2 q=vP.xz;float t=uT;gl=clamp(1.15-length(uEye-vP)/95.,.06,1.);n=normalize(vec3(gl,1.,gl)*vec3(.07*sin(q.x*3.1+t*1.3)+.06*sin(q.y*4.3-t*1.7+q.x)+.03*sin(q.x*9.-t*2.6),1.,.07*cos(q.y*3.3+t*1.1)+.06*cos(q.x*2.7+q.y*2.+t*1.5)+.03*sin(q.y*8.+t*2.2)));}
+        vec3 cc=c*c;float d=max(dot(n,uSun),0.),s=d>0.?sh(n):0.;
+        vec3 sun=mix(vec3(2.35,2.05,1.62),vec3(.16,.21,.40),uNight),amb=mix(mix(vec3(.42,.36,.30),vec3(.55,.66,.80),n.y*.5+.5),mix(vec3(.075,.068,.10),vec3(.10,.13,.26),n.y*.5+.5),uNight);
+        float ao=n.y<.6?mix(.7,1.,smoothstep(0.,1.6,vP.y)):1.;vec3 H=normalize(uSun+V),R=reflect(-V,n);
+        vec3 o=cc*(amb*ao+sun*d*s*.52);
+        if(m==1.){float r=fract(vM)*1.111;float fr=.28+.6*pow(1.-max(dot(n,V),0.),3.);vec3 k=sky(R);o=mix(o*.55,k*k,fr*(1.-uNight*.75));o+=sun*pow(max(dot(n,H),0.),60.)*s*.9;
+          float on=step(.28,r)*smoothstep(.12+r*.35,.35+r*.35,uNight);vec3 w=mix(vec3(1.,.62,.24),vec3(1.,.83,.55),fract(r*7.));o+=w*w*on*1.25*(.85+.15*sin(uT*.4+r*40.));}
+        else if(m==2.||m==8.){o+=cc*(.25+uNight*1.7);}
+        else if(m==3.){float fr=.06+.7*pow(1.-max(dot(n,V),0.),4.);vec3 k=sky(R);o=mix(cc*(amb+sun*.32*max(s,.35)),k*k,fr);o+=sun*pow(max(dot(n,H),0.),140.)*s*1.6*gl;}
+        else if(m==4.){vec3 k=sky(R);o=mix(o,k*k*(.4+cc),.32);o+=sun*pow(max(dot(n,H),0.),36.)*s*.55;}
+        else if(m==5.){o+=cc*sun*.07*s;}
+        else if(m==6.){float p=.72+.28*sin(uT*3.+vP.x*2.2+vP.y*3.1);o=mix(o,cc,.35)+cc*p*(.18+uNight*2.1);}
+        float f=smoothstep(uFog.x,uFog.y,length(uEye-vP));vec3 fk=mix(vec3(.72,.82,.88),vec3(.05,.06,.14),uNight);o=mix(o,fk*fk,f);
+        o=o*(1.+o*.12)/(1.+o*.42);gl_FragColor=vec4(sqrt(max(o,0.)),1.);}`);
+    this.depth = this.program(BUILD + `varying float vZ,vY;void main(){vec4 w=place();vY=w.y;gl_Position=uVP*w;vZ=gl_Position.z*.5+.5;}`,
+      `varying float vZ,vY;uniform float uTop;void main(){if(vY>uTop)discard;vec4 e=fract(vZ*vec4(1.,255.,65025.,16581375.));e-=e.yzww*vec4(1./255.,1./255.,1./255.,0.);gl_FragColor=e;}`);
+    this.dots = this.program(`attribute vec3 aP;attribute vec3 aN;attribute vec4 aC;attribute vec3 aM;uniform mat4 uVP,uM;uniform float uT,uH,uGlow,uAge,uDim;varying vec4 vC;
+      void main(){float age=uAge<0.?fract(uT/max(aC.y,.01)+aC.x):uAge,t=age*aC.y;vec3 p=aP+aN*t+vec3(0.,.5*aC.z*t*t,0.);gl_Position=uVP*uM*vec4(p,1.);float a=uGlow>0.?uGlow*(.85+.15*sin(uT*2.+aC.x*40.)):sin(min(age,1.)*3.1416);
+        vC=vec4(aM*(uGlow>0.?1.:uDim),a);gl_PointSize=clamp(aC.w*uH/gl_Position.w,1.,260.);if(age>1.&&uGlow<=0.)gl_Position=vec4(2.,2.,2.,1.);}`,
+    `varying vec4 vC;uniform float uGlow;void main(){float r=length(gl_PointCoord-.5)*2.;if(r>1.)discard;float k=uGlow>0.?pow(1.-r,2.4)*.55:smoothstep(1.,.3,r)*.75;gl_FragColor=vec4(vC.rgb*(uGlow>0.?vC.a*k:1.),uGlow>0.?0.:vC.a*k);}`);
+    this.decal = this.program(`attribute vec3 aP;attribute vec3 aN;uniform mat4 uVP,uM,uL;varying vec2 vU;varying vec4 vS;varying float vZ;void main(){vec4 w=uM*vec4(aP,1.);vU=aN.xy;vZ=aN.z;vS=uL*w;gl_Position=uVP*w;}`,
+      `varying vec2 vU;varying float vZ;varying vec4 vS;uniform sampler2D uTex,uS;uniform float uNight,uShadow;uniform vec3 uTint;float un(vec4 c){return dot(c,vec4(1.,1./255.,1./65025.,1./16581375.));}
+      void main(){vec4 t=texture2D(uTex,vU);t.rgb*=uTint;if(t.a<.04)discard;float s=1.;if(uShadow>.5&&vZ<.5){vec3 q=vS.xyz*.5+.5;s=.62+.38*step(q.z-.002,un(texture2D(uS,q.xy)));}gl_FragColor=vec4(t.rgb*mix(vec3(1.),vec3(.46,.48,.66),uNight*(1.-vZ))*s,t.a);}`);
+    this.back = this.program('attribute vec3 aP;varying vec2 v;void main(){v=aP.xy;gl_Position=vec4(aP.xy,.99999,1.);}',
+      `varying vec2 v;uniform float uNight,uT;uniform vec2 uPitch;float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}
+      void main(){float y=clamp(v.y*uPitch.x+uPitch.y,0.,1.);vec3 a=mix(vec3(.84,.89,.90),vec3(.38,.62,.82),y),b=mix(vec3(.17,.15,.30),vec3(.03,.04,.12),y);vec2 g=floor(v*vec2(160.,90.));float st=step(.992,h(g))*(.5+.5*sin(uT*2.+h(g+3.)*30.))*step(.05,y);gl_FragColor=vec4(mix(a,b+st*.7,uNight),1.);}`);
+    const q = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, q); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), gl.STATIC_DRAW); this.tri = q;
+    this.shadowSize = 0; gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); this.ok = true;
+  },
+  makeShadow(size) {
+    const gl = this.gl; if (this.shadowSize === size) return; this.shadowSize = size; if (!size) return;
+    if (!this.sTex) { }
+    this.sTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.sTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]].forEach(a => gl.texParameteri(gl.TEXTURE_2D, a[0], a[1]));
+    const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, size, size);
+    this.fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.sTex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  },
+  texture(cv) {
+    this.atlas = cv; if (!this.gl) return; const gl = this.gl; this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+    gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    const x = gl.getExtension('EXT_texture_filter_anisotropic'); if (x) gl.texParameterf(gl.TEXTURE_2D, x.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+  },
+  // Turns builder output into a cached mesh.
+  mesh(b) {
+    const m = {data: new Float32Array(b.a.concat(b.d)), nMain: b.a.length / FV, n: (b.a.length + b.d.length) / FV, fx: b.fx.length ? new Float32Array(b.fx) : null, gl: b.gl.length ? new Float32Array(b.gl) : null};
+    let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    for (let i = 0; i < m.data.length; i += FV) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], m.data[i + k]); hi[k] = Math.max(hi[k], m.data[i + k]); }
+    if (!m.n) { lo = [0, 0, 0]; hi = [0, 0, 0]; }
+    m.c = [0, 1, 2].map(k => (lo[k] + hi[k]) / 2); m.r = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2; m.lo = lo; m.hi = hi;
+    b.a = b.d = null; this.meshes.push(m); if (this.gl) this.upload(m); return m;
+  },
+  upload(m) { const gl = this.gl, mk = d => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); return b; }; m.buf = mk(m.data); if (m.fx) m.fxB = mk(m.fx); if (m.gl) m.glB = mk(m.gl); },
+  free(m) { if (!m) return; if (this.gl) [m.buf, m.fxB, m.glB].forEach(b => b && this.gl.deleteBuffer(b)); this.meshes = this.meshes.filter(x => x !== m); },
+  bind(m) { const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, m.buf); const S = FV * 4; gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2); gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, S, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, S, 12); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, S, 24); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, S, 36); },
+  bindDots(buf) { const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 52, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 52, 12); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 52, 24); gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 52, 40); },
+  visible(vp, it) { const m = it.m, c = m.c, M = it.M, p = M ? [0, 1, 2].map(k => M[k] * c[0] + M[4 + k] * c[1] + M[8 + k] * c[2] + M[12 + k]) : c, w = vp[3] * p[0] + vp[7] * p[1] + vp[11] * p[2] + vp[15], r = m.r * 1.5 + 0.5;
+    if (w < -r) return false; const x = vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12], y = vp[1] * p[0] + vp[5] * p[1] + vp[9] * p[2] + vp[13]; return Math.abs(x) < w + r * 5 && Math.abs(y) < w + r * 5; },
+  // items: {m, M, b(uild), ghost, top, tint, age}. cam: {eye, at, fov}. env: {t, night, focus, span}
+  render(items, cam, env, W, H, keepShadow) {
+    const gl = this.gl; if (!this.ok || gl.isContextLost()) return;
+    const I = this.I || (this.I = M4.id()), night = env.night, sun = norm(night > 0.6 ? [0.35, 0.8, 0.45] : [0.52, 0.72, 0.44]);
+    const f = env.focus, k = env.span, V = M4.look([f[0] + sun[0] * 90, f[1] + sun[1] * 90, f[2] + sun[2] * 90], f, [0, 0, -1]), L = M4.mul(M4.ortho(k, k * 0.8, 10, 190), V);
+    const size = this.quality === 'low' ? 0 : this.quality === 'high' ? 2048 : 1536; this.makeShadow(size);
+    const drawAll = (P, cull) => { for (const it of items) { if (it.ghost || it.decal) continue; if (cull && !this.visible(cull, it)) continue; const u = P.u; gl.uniformMatrix4fv(u.uM, false, it.M || I); gl.uniform1f(u.uB, it.b === undefined ? 2 : it.b); gl.uniform1f(u.uTop, it.top === undefined ? 999 : it.top); if (u.uTint) { const c = it.tint || [1, 1, 1]; gl.uniform3f(u.uTint, c[0], c[1], c[2]); } this.bind(it.m); gl.drawArrays(gl.TRIANGLES, 0, env.lod && it.m.nMain ? it.m.nMain : it.m.n); } };
+    if (size && !keepShadow) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo); gl.viewport(0, 0, size, size); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.useProgram(this.depth.p); gl.uniformMatrix4fv(this.depth.u.uVP, false, L); gl.uniform1f(this.depth.u.uT, env.t); const lod = env.lod; env.lod = true; drawAll(this.depth, L); env.lod = lod; gl.bindFramebuffer(gl.FRAMEBUFFER, null); this.L = L;
     }
-  };
+    const VP = M4.mul(M4.persp(cam.fov, W / H, 0.5, 420), M4.look(cam.eye, cam.at, [0, 1, 0])); this.VP = VP;
+    gl.viewport(0, 0, W, H); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.BLEND);
+    gl.useProgram(this.back.p); gl.depthMask(false); gl.bindBuffer(gl.ARRAY_BUFFER, this.tri); gl.enableVertexAttribArray(0); gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2); gl.disableVertexAttribArray(3); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    const pit = Math.asin(clamp((cam.at[1] - cam.eye[1]) / Math.hypot(cam.at[0] - cam.eye[0], cam.at[1] - cam.eye[1], cam.at[2] - cam.eye[2]), -1, 1)); gl.uniform1f(this.back.u.uNight, night); gl.uniform1f(this.back.u.uT, env.t); gl.uniform2f(this.back.u.uPitch, cam.fov * 0.8, 0.1 + pit * 1.6); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true);
+    const P = this.main, u = P.u; gl.useProgram(P.p); gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniformMatrix4fv(u.uL, false, this.L || L); gl.uniform3f(u.uSun, sun[0], sun[1], sun[2]); gl.uniform3f(u.uEye, cam.eye[0], cam.eye[1], cam.eye[2]);
+    gl.uniform1f(u.uT, env.t); gl.uniform1f(u.uNight, night); gl.uniform1f(u.uGhost, 0); gl.uniform1f(u.uShadow, size); gl.uniform2f(u.uFog, env.fog || 120, (env.fog || 120) * 2.4);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, size ? this.sTex : this.tex); gl.uniform1i(u.uS, 0); drawAll(P, VP);
+    gl.enable(gl.BLEND);
+    const dec = items.filter(i => i.decal); if (dec.length && this.tex) { const D = this.decal; gl.useProgram(D.p); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.uniformMatrix4fv(D.u.uVP, false, VP); gl.uniformMatrix4fv(D.u.uL, false, this.L || L); gl.uniform1f(D.u.uNight, night); gl.uniform1f(D.u.uShadow, size); gl.uniform1i(D.u.uS, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.uniform1i(D.u.uTex, 1); gl.activeTexture(gl.TEXTURE0); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); for (const it of dec) { const c = it.tint || [1, 1, 1]; gl.uniform3f(D.u.uTint, c[0], c[1], c[2]); gl.uniformMatrix4fv(D.u.uM, false, it.M || I); this.bind(it.m); gl.drawArrays(gl.TRIANGLES, 0, it.m.n); } gl.disable(gl.POLYGON_OFFSET_FILL); }
+    gl.depthMask(false);
+    const gh = items.filter(i => i.ghost); if (gh.length) { gl.useProgram(P.p); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL); for (const depthOnly of [true, false]) { gl.colorMask(!depthOnly, !depthOnly, !depthOnly, !depthOnly); gl.depthMask(depthOnly); for (const it of gh) { gl.uniformMatrix4fv(u.uM, false, it.M || I); gl.uniform1f(u.uB, 2); gl.uniform1f(u.uTop, 999); gl.uniform1f(u.uGhost, it.ghost); this.bind(it.m); gl.drawArrays(gl.TRIANGLES, 0, it.m.nMain); } } gl.depthFunc(gl.LESS); }
+    const Q = this.dots; gl.useProgram(Q.p); gl.uniformMatrix4fv(Q.u.uVP, false, VP); gl.uniform1f(Q.u.uT, env.t); gl.uniform1f(Q.u.uDim, 1 - night * 0.5); gl.uniform1f(Q.u.uH, H / (2 * Math.tan(cam.fov / 2)));
+    for (const g of [0, 1]) { if (g && night < 0.05) break; if (!g && this.quality === 'low' && env.lod) continue; gl.uniform1f(Q.u.uGlow, g ? night : 0); if (g) gl.blendFunc(gl.ONE, gl.ONE); else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      for (const it of items) { const B = g ? it.m.glB : it.m.fxB; if (!B || it.ghost || (it.b !== undefined && it.b < 0.93 && it.age === undefined) || !this.visible(VP, it)) continue; if (g && it.off) continue; gl.uniformMatrix4fv(Q.u.uM, false, it.M || I); gl.uniform1f(Q.u.uAge, it.age === undefined ? -1 : it.age); this.bindDots(B); gl.drawArrays(gl.POINTS, 0, (g ? it.m.gl : it.m.fx).length / 13); } }
+    gl.depthMask(true); gl.disable(gl.BLEND);
+  }
+};
 
-  /* ===== Screens ===== */
-  // Same guarded storage as the other GameHub games: only language, look and "tutorial seen".
-  var STORE = 'gamehub-four-v1';
-  var saved = (function () { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } }());
-  function save(key, value) { saved[key] = value; try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch (e) {} }
-
-  var lang = Core.STRINGS[saved.lang] ? saved.lang : /^de/i.test(navigator.language || '') ? 'de' : 'en';
-  var levelName = 'easy', solo = true, first = 1;
-  var session = null, view = null, hintTimer = null, confettiTimer = null;
-
-  function t(key, values) { return Core.translate(lang, key, values); }
-  function say(text) { $('live').textContent = text; }
-  function pieceName(player) { return t(player === 1 ? 'sun' : 'star'); }
-
-  function showScreen(name) {
-    ['menu', 'play', 'tutorial'].forEach(function (id) { $(id).hidden = id !== name; });
+/* Fallback without WebGL: the same models as a simplified, cached isometric drawing. */
+const Flat = {
+  key: '', cv: null,
+  render(canvas, items, cam, env, W, H, key) {
+    const g = canvas.getContext('2d'); if (!g) return;
+    const VP = M4.mul(M4.persp(cam.fov, W / H, 0.5, 420), M4.look(cam.eye, cam.at, [0, 1, 0])); GL.VP = VP;
+    const list = [], T = (p, M) => { const x = M ? M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12] : p[0], y = M ? M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13] : p[1], z = M ? M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14] : p[2], w = VP[3] * x + VP[7] * y + VP[11] * z + VP[15]; return [(VP[0] * x + VP[4] * y + VP[8] * z + VP[12]) / w * W / 2 + W / 2, H / 2 - (VP[1] * x + VP[5] * y + VP[9] * z + VP[13]) / w * H / 2, w]; };
+    const add = (its, out, small) => { for (const it of its) { if (it.decal) { if (it.types) Board.spaces.forEach((s, i) => { const q = [0, 1, 2, 5].map(k => { const o = (i * 6 + k) * FV; return T([it.m.data[o], it.m.data[o + 1], it.m.data[o + 2]], null); }); if (q.every(p => p[2] > 1)) for (const t of [[0, 1, 2], [0, 2, 3]]) out.push([5e3, q[t[0]], q[t[1]], q[t[2]], Atlas.colors[it.types[s.i]]]); }); continue; } if (it.ghost) continue; const d = it.m.data, n = it.m.nMain * FV; for (let i = 0; i < n; i += FV * 3) {
+      const a = T([d[i], d[i + 1], d[i + 2]], it.M), b = T([d[i + FV], d[i + FV + 1], d[i + FV + 2]], it.M), c = T([d[i + 2 * FV], d[i + 2 * FV + 1], d[i + 2 * FV + 2]], it.M);
+      if (a[2] < 1 || b[2] < 1 || c[2] < 1) continue; const area = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])); if (area < small || Math.max(a[0], b[0], c[0]) < 0 || Math.min(a[0], b[0], c[0]) > W || Math.max(a[1], b[1], c[1]) < 0 || Math.min(a[1], b[1], c[1]) > H) continue;
+      const own = (d[i + 9] === 7 || d[i + 9] === 8) && it.tint, l = 0.62 + 0.38 * Math.max(0, d[i + 3] * 0.52 + d[i + 4] * 0.72 + d[i + 5] * 0.44), q = k => Math.round(255 * (own ? it.tint[k] : d[i + 6 + k]) * l); out.push([a[2] + b[2] + c[2] + (it.floor || 0) * 1e4, a, b, c, `rgb(${q(0)},${q(1)},${q(2)})`]); } } };
+    const paint = (ctx, L) => { L.sort((x, y) => y[0] - x[0]); for (const t of L) { ctx.fillStyle = ctx.strokeStyle = t[4]; ctx.beginPath(); ctx.moveTo(t[1][0], t[1][1]); ctx.lineTo(t[2][0], t[2][1]); ctx.lineTo(t[3][0], t[3][1]); ctx.closePath(); ctx.fill(); ctx.stroke(); } };
+    if (key !== this.key || !this.cv) { this.key = key; this.cv = this.cv || document.createElement('canvas'); this.cv.width = W; this.cv.height = H; const c = this.cv.getContext('2d'), s = c.createLinearGradient(0, 0, 0, H); s.addColorStop(0, '#8fbfd8'); s.addColorStop(1, '#dfe9ea'); c.fillStyle = s; c.fillRect(0, 0, W, H); add(items.filter(i => !i.live), list, 3); c.lineWidth = 0.7; paint(c, list); }
+    g.drawImage(this.cv, 0, 0); const mv = []; add(items.filter(i => i.live), mv, 0.5); paint(g, mv);
   }
-  function applyLanguage() {
-    document.documentElement.lang = lang;
-    document.title = t('title') + ' · GameHub';
-    each('[data-text]', function (node) { node.textContent = t(node.getAttribute('data-text')); });
-    each('[data-label]', function (node) { node.setAttribute('aria-label', t(node.getAttribute('data-label'))); });
-    $('lang').textContent = lang === 'de' ? 'EN' : 'DE';
-  }
-  function chooseLook(name) {
-    look = name;
-    document.body.classList[name === 'classic' ? 'add' : 'remove']('classic');
-    document.querySelector('#solo .faces').innerHTML = character('hedgehog') + character('robot');
-    document.querySelector('#duo .faces').innerHTML = character('hedgehog') + character('cat');
-    $('style').innerHTML = lookIcon(name === 'classic' ? 'wood' : 'classic');
-  }
-  function chooseLevel(name) {
-    levelName = name;
-    each('.level', function (button) { button.setAttribute('aria-pressed', String(button.getAttribute('data-level') === name)); });
-  }
-  function openMenu() { closeRound(); tutorial.stop(); showScreen('menu'); $('solo').focus(); }
-  function openTutorial(next) {
-    save('seen', true);
-    tutorial.next = next;
-    showScreen('tutorial');
-    tutorial.show(0);
-    $('skip').focus();
-  }
-  function chooseMode(alone) {
-    solo = alone; first = 1;
-    if (saved.seen) startRound(); else openTutorial(startRound);
-  }
-
-  /* ===== A round ===== */
-  function closeRound() {
-    clearTimeout(hintTimer); clearTimeout(confettiTimer);
-    if (session) session.close();
-    session = null;
-    $('confetti').innerHTML = '';
-  }
-  function startRound() {
-    closeRound(); tutorial.stop(); showScreen('play');
-    var level = LEVELS[levelName];
-    $('result').hidden = true;
-    view = new BoardView($('board'), level.cols, level.rows);
-    view.layer.columns.innerHTML = repeat(level.cols, function (i) {
-      return '<button type="button" data-col="' + i + '" tabindex="' + (i ? -1 : 0) + '"></button>';
-    });
-    wireColumns(view.layer.columns);
-    view.fit();
-    [['p1', 'hedgehog'], ['p2', solo ? 'robot' : 'cat']].forEach(function (entry, i) {
-      $(entry[0]).innerHTML = '<span class="bubble"><i></i><i></i><i></i></span>' + character(entry[1]) + '<span class="badge">' + piece(i + 1) + '</span>';
-    });
-    session = new Core.Session({level: level, solo: solo, first: first, notify: function (name, detail) { events[name](detail); }});
-    session.start();
-    labelColumns();
-    view.layer.columns.children[0].focus();
-  }
-  function mark(p1, p2) { $('p1').className = 'player ' + p1; $('p2').className = 'player ' + p2; }
-
-  var events = {
-    turn: function (e) {
-      mark(e.player === 1 ? 'active' : '', e.player === 2 ? 'active' : '');
-      $('hint').disabled = false;
-      say(solo ? t('yourTurn') : t('turn', {name: pieceName(e.player)}));
-      var level = LEVELS[levelName];
-      if (level.autoHintMs) {
-        var canWin = Core.winningColumn(session.board, e.player) >= 0;
-        hintTimer = setTimeout(showHint, canWin ? level.autoWinHintMs : level.autoHintMs);
-      }
-    },
-    thinking: function () { mark('', 'active thinking'); say(t('thinking')); },
-    drop: function (e) {
-      clearTimeout(hintTimer);
-      view.clearHint(); view.select(-1);
-      $('hint').disabled = true;
-      view.add(e.row, e.col, e.player);
-      labelColumns();
-    },
-    rejected: function (e) { view.wiggle(e.col); say(t('columnFull')); },
-    over: function (e) {
-      var robotWon = solo && e.player === 2;
-      var text = !e.player ? t('draw') : robotWon ? t('lose') : solo ? t('win') : t('winDuo', {name: pieceName(e.player)});
-      view.highlight(e.cells);
-      // The child is cheered as well when the robot wins.
-      mark(e.player !== 2 || robotWon ? 'happy' : '', e.player !== 1 ? 'happy' : '');
-      $('message').textContent = text;
-      $('result').hidden = false;
-      say(text);
-      if (!robotWon) celebrate();
-      if (!solo) first = Core.other(first);                       // take turns to begin
-      if (document.body.classList.contains('keyboard')) $('again').focus();
-    }
-  };
-  function celebrate() {
-    if (reducedMotion() || look === 'classic') return;
-    $('confetti').innerHTML = repeat(14, function (i) {
-      return '<div style="left:' + (i * 37) % 97 + '%;animation-delay:' + (i * 83) % 900 + 'ms">' + (i % 3 ? piece(1 + i % 2) : LEVEL_STAR) + '</div>';
-    });
-    confettiTimer = setTimeout(function () { $('confetti').innerHTML = ''; }, TIMING.confettiMs);
-  }
-  function showHint() {
-    clearTimeout(hintTimer);
-    var hint = session && session.hint();
-    if (!hint) return;
-    view.select(-1);
-    view.showHint(hint, session.current);
-    say(t('hintAt', {n: hint.col + 1}));
-  }
-
-  /* ===== Board input: touch, mouse and keyboard ===== */
-  function labelColumns() {
-    if (!session) return;
-    var board = session.board;
-    Array.prototype.forEach.call(view.layer.columns.children, function (button, col) {
-      var names = [];
-      for (var row = board.rows - 1; row > Core.landingRow(board, col); row--) names.push(pieceName(board.cells[row * board.cols + col]));
-      var full = Core.landingRow(board, col) < 0;
-      button.setAttribute('aria-label', t('column', {n: col + 1}) + ': ' + (names.join(', ') || t('empty')) + (full ? ' (' + t('full') + ')' : ''));
-      button.setAttribute('aria-disabled', String(full));
+};
+</script>
+<script id="table">
+/* ==================== TABLE: CAMERA, SOUND, SCENE AND SCREEN HELPERS ==================== */
+const wrap = a => { a = (a + Math.PI) % (Math.PI * 2); return a < 0 ? a + Math.PI : a - Math.PI; };
+const H = Math.PI / 2;
+const $ = q => document.querySelector(q);
+const esc = v => String(v).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const Cam = {
+  x: 0, y: 0, z: 0, yaw: 0, pitch: 1, dist: 40, fov: 0.55, eye: [0, 30, 30], at: [0, 0, 0], W: 1, H: 1, g: null,
+  apply() { const c = Math.cos(this.pitch); this.at = [this.x, this.y, this.z]; this.eye = [this.x + Math.sin(this.yaw) * c * this.dist, this.y + Math.sin(this.pitch) * this.dist, this.z + Math.cos(this.yaw) * c * this.dist]; },
+  basis() { const f = norm([0, 1, 2].map(k => this.at[k] - this.eye[k])), r = norm(cross(f, [0, 1, 0])); return [f, r, cross(r, f)]; },
+  project(p) { const [f, r, u] = this.basis(), d = [0, 1, 2].map(k => p[k] - this.eye[k]), z = dot(d, f), h = Math.tan(this.fov / 2) * z; return z < 1 ? null : [(dot(d, r) / (h * this.W / this.H) + 1) * this.W / 2, (1 - dot(d, u) / h) * this.H / 2]; },
+  // Point on the plane axis = v (1: height, 2: depth) below a screen position.
+  plane(px, py, k, v) { const [f, r, u] = this.basis(), t = Math.tan(this.fov / 2), a = (px / this.W * 2 - 1) * t * this.W / this.H, b = (1 - py / this.H * 2) * t, d = norm([0, 1, 2].map(i => f[i] + r[i] * a + u[i] * b)), q = (v - this.eye[k]) / d[k]; return !isFinite(q) || q < 0 ? null : [0, 1, 2].map(i => this.eye[i] + d[i] * q); },
+  // Finds the camera position where all points P exactly fill a rectangle of the screen.
+  fit(P, rc, yaw, pitch) {
+    const keep = {x: this.x, y: this.y, z: this.z, yaw: this.yaw, pitch: this.pitch, dist: this.dist}, m = k => P.reduce((a, p) => a + p[k], 0) / P.length; Object.assign(this, {x: m(0), y: m(1), z: m(2), yaw, pitch, dist: 70});
+    for (let i = 0; i < 16; i++) { this.apply(); let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const p of P) { const q = this.project(p) || [0, 0]; a = Math.min(a, q[0]); b = Math.max(b, q[0]); c = Math.min(c, q[1]); d = Math.max(d, q[1]); } this.dist = clamp(this.dist * Math.max((b - a) / rc.w, (d - c) / rc.h), 8, 300); const k = 2 * Math.tan(this.fov / 2) * this.dist / this.H, [, r, u] = this.basis(), dx = ((a + b) / 2 - (rc.x + rc.w / 2)) * k, dy = -((c + d) / 2 - (rc.y + rc.h / 2)) * k; this.x += r[0] * dx + u[0] * dy; this.y += r[1] * dx + u[1] * dy; this.z += r[2] * dx + u[2] * dy; }
+    const o = {x: this.x, y: this.y, z: this.z, yaw, pitch, dist: this.dist}; Object.assign(this, keep); this.apply(); return o;
+  },
+  go(o, now) { this.g = o; while (o.yaw - this.yaw > Math.PI) this.yaw += TAU; while (this.yaw - o.yaw > Math.PI) this.yaw -= TAU; if (now || Settings.calm) { Object.assign(this, o); this.g = null; } this.apply(); },
+  update(dt) { if (this.g) { const k = 1 - Math.exp(-dt * 3.5); let far = 0; for (const p in this.g) { const d = this.g[p] - this[p]; far = Math.max(far, Math.abs(d)); this[p] += d * k; } if (far < 0.004) { Object.assign(this, this.g); this.g = null; } } this.apply(); }
+};
+const Sfx = {
+  on: true, ctx: null,
+  tone(f, d, type, v, to, at) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + (at || 0); o.type = type || 'sine'; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v || 0.1, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + d + 0.03); },
+  noise(d, f, v, at) { const c = this.ctx, n = Math.floor(c.sampleRate * d), b = c.createBuffer(1, n, c.sampleRate), a = b.getChannelData(0); for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2); const s = c.createBufferSource(), q = c.createBiquadFilter(), g = c.createGain(); s.buffer = b; q.type = 'lowpass'; q.frequency.value = f; g.gain.value = v; s.connect(q); q.connect(g); g.connect(c.destination); s.start(c.currentTime + (at || 0)); },
+  unlock() { if (this.ctx || !this.on) return; const A = window.AudioContext || window.webkitAudioContext; if (A) try { this.ctx = new A(); } catch (e) { this.ctx = null; } },
+  play(k, x) { if (!this.on || !this.ctx || document.hidden) return; try { if (this.ctx.state === 'suspended') this.ctx.resume(); ({
+    tap: () => this.tone(620, 0.05, 'triangle', 0.04), clack: () => { this.noise(0.05, 2400, 0.35 * (x || 1)); this.tone(330, 0.06, 'triangle', 0.09 * (x || 1), 210); }, hop: () => { this.tone(420 + (x || 0) * 28, 0.07, 'sine', 0.07, 560 + (x || 0) * 28); }, hit: () => { this.noise(0.1, 1600, 0.4); this.tone(520, 0.4, 'sine', 0.09, 130, 0.05); }, no: () => this.tone(210, 0.16, 'sine', 0.07, 160), think: () => this.tone(740, 0.05, 'sine', 0.02),
+    dice: () => [0, 0.09, 0.2, 0.38, 0.46, 0.6, 0.7, 0.76].forEach((t, i) => { this.noise(0.045, 3000 - i * 150, 0.26 - i * 0.02, t); this.tone(420 + i % 3 * 90, 0.03, 'square', 0.02, 0, t); }), goal: () => [660, 880, 1100].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.07, 0, i * 0.08)), six: () => [523, 784].forEach((f, i) => this.tone(f, 0.14, 'triangle', 0.06, 0, 0.75 + i * 0.08)),
+    clear: () => { for (let i = 0; i < 9; i++) this.noise(0.05, 2200 - i * 90, 0.2, i * 0.035); }, win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone(f, i > 3 ? 0.6 : 0.2, 'triangle', 0.08, 0, [0, 0.13, 0.26, 0.39, 0.62, 0.75][i])), lose: () => [392, 440, 392].forEach((f, i) => this.tone(f, 0.25, 'sine', 0.06, 0, i * 0.18))
+  }[k] || (() => {}))(); } catch (e) { /* sound is optional */ } }
+};
+const Stage = {
+  t: 0, anim: [], fx: [], m: {},
+  mk: (fn, seed) => { const b = new Builder(seed || 5); fn(b); return GL.mesh(b); },
+  tween(d, fn, wait) { if (Settings.calm) d *= 0.6; return new Promise(r => this.anim.push({t: -(wait || 0), d, fn, r})); },
+  update(dt) { this.t += dt; const A = this.anim; this.anim = []; const keep = []; for (const a of A) { a.t += dt; if (a.t < 0) { keep.push(a); continue; } const k = Math.min(1, a.t / a.d); a.fn(k); if (k < 1) keep.push(a); else a.r(); } this.anim = keep.concat(this.anim); for (const f of this.fx) f.age += dt; this.fx = this.fx.filter(f => f.age < 2.8); },
+  stop() { this.anim = []; }, busy() { return this.anim.length > 0 || this.fx.length > 0 || !!Cam.g; },
+  burst(m, x, y, z, s) { this.fx.push({m, M: M4.trs(x, y, z, 0, 0, 0, s || 1), age: 0}); if (this.fx.length > 10) this.fx.shift(); },
+  makeBurst(n, col, sp, up, g, size, life) { return this.mk(b => { for (let i = 0; i < n; i++) { const a = b.rnd() * TAU, v = sp * (0.4 + b.rnd()); b.spray(0, 0, 0, Math.cos(a) * v, up * (0.5 + b.rnd() * 0.9), Math.sin(a) * v, 1, life, g, size, Array.isArray(col) ? col[i % col.length] : col, 0); } }, 21); },
+  // Garden with a wooden table. The table top is at height 0.
+  garden(b, w, d) {
+    const R = b.rnd, wood = 0xb9824c, G = -11; for (let i = 0; i < 9; i++) b.box(0, -1.1, -d / 2 + d / 9 * (i + 0.5), w, 1.1, d / 9 - 0.12, shade(wood, 0.92 + (i * 7 % 5) * 0.045)); b.box(0, -1.8, 0, w - 3, 0.8, d - 3, shade(wood, 0.6)); for (const x of [-1, 1]) for (const z of [-1, 1]) b.box(x * (w / 2 - 2.4), G, z * (d / 2 - 2.4), 1.5, 9.5, 1.5, shade(wood, 0.7));
+    for (const s of [-1, 1]) { b.box(0, G + 5, s * (d / 2 + 6), w - 4, 0.7, 4, shade(wood, 0.86)); for (const x of [-1, 1]) b.box(x * (w / 2 - 5), G, s * (d / 2 + 6), 1.2, 5, 3, shade(wood, 0.66)); }
+    b.at(0, G, 0, 0, () => {
+      for (let i = -6; i < 6; i++) for (let j = -6; j < 4; j++) b.flat(i * 18 + 9, 0, j * 18 + 9, 18, 18, shade((i + j) & 1 ? 0x86bb52 : 0x7db24b, 0.96 + R() * 0.06)); for (let i = 0; i < 90; i++) { const x = (R() - 0.5) * 150, z = -20 - R() * 55; b.box(x, 0, z, 0.3, 0.5 + R() * 0.4, 0.3, [0xffffff, 0xffd23a, 0xf07fb1, 0xe2574c][i % 4], 5); }
+      for (let i = 0; i < 44; i++) { const x = -86 + i * 4; b.box(x, 0, -66, 1.5, 7, 0.5, 0xfffaf0); b.frustum(x, 7, -66, 1.5, 1.1, 0.5, 0.01, 0.5, 0xfffaf0); } for (const y of [1.8, 5]) b.box(0, y, -66.4, 178, 0.8, 0.4, 0xf1e9d8);
+      for (let i = 0; i < 15; i++) b.tree(-92 + i * 13 + R() * 5, -76 - R() * 14, 8 + R() * 5, [0x5f9a45, 0x6fae4a, 0x4f8a45, 0xd98f3c][i % 7 === 3 ? 3 : i % 3]); for (let i = 0; i < 12; i++) b.bush(-80 + i * 14.5, -62, 9 + R() * 4);
+      b.at(-46, 0, -100, 0.35, () => { b.box(0, 0, 0, 34, 17, 20, 0xf4e3c0); b.gable(0, 17, 0, 38, 12, 24, 0xc2553f, 'x', 0xf4e3c0); for (const x of [-10, 0, 10]) for (const y of [3, 10]) { b.box(x, y, 10.1, 5, 5, 0.4, 0xffffff); b.box(x, y + 0.5, 10.3, 4, 4, 0.4, 0x8fc4e6, 1); } b.box(9, 22, 0, 3, 9, 3, 0xa9553f); }); for (let i = 0; i < 9; i++) b.ball(-130 + i * 33, -10, -170 - (i % 3) * 14, 34, 10, shade(0x84ad62, 0.92 + (i % 4) * 0.05), 0, 0.8);
+      b.at(44, 0, -58, -0.3, () => { b.box(-7, 0, 0, 0.8, 18, 0.8, 0xc24a3a); b.box(7, 0, 0, 0.8, 18, 0.8, 0xc24a3a); b.box(0, 17.6, 0, 16, 0.8, 0.8, 0xc24a3a); for (const x of [-2.4, 2.4]) b.beam([x, 5, 0], [x, 17.6, 0], 0.09, 0xe9dcc0); b.box(0, 4.6, 0, 5.6, 0.5, 2, 0xf3b321); });
     });
   }
-  function preview(col) {
-    if (!session) return;
-    var usable = session.phase === 'human' && Core.landingRow(session.board, col) >= 0;
-    if (usable && col !== view.selected) view.clearHint();
-    view.select(usable ? col : -1, session.current);
-  }
-  function release(x, y) {
-    var box = view.root.getBoundingClientRect(), col = view.columnAt(x);
-    if (col >= 0 && y > box.top - 30 && y < box.bottom + 30) session.play(col); else preview(-1);
-  }
-  // Small fingers slide: the column under the finger at release is used.
-  function wireColumns(columns) {
-    var finger = null, mouse = false, lastPointer = 0;
-    function find(event) {
-      for (var i = 0; i < event.changedTouches.length; i++) if (event.changedTouches[i].identifier === finger) return event.changedTouches[i];
-      return null;
-    }
-    columns.addEventListener('touchstart', function (event) {
-      event.preventDefault();                                     // no scroll, zoom or duplicate click
-      if (finger !== null && event.touches.length > event.changedTouches.length) return;
-      finger = event.changedTouches[0].identifier;
-      preview(view.columnAt(event.changedTouches[0].clientX));
-    }, false);
-    columns.addEventListener('touchmove', function (event) {
-      event.preventDefault();
-      var touch = find(event);
-      if (touch) preview(view.columnAt(touch.clientX));
-    }, false);
-    columns.addEventListener('touchend', function (event) {
-      event.preventDefault();
-      var touch = find(event);
-      if (!touch) return;
-      finger = null; lastPointer = Date.now();
-      release(touch.clientX, touch.clientY);
-    }, false);
-    columns.addEventListener('touchcancel', function () { finger = null; preview(-1); }, false);
+};
+// Rotates a profile [[radius, z]] around the z axis: stones, wheels, buttons.
+function lathe(b, P, n, col, mat) { for (let j = 1; j < P.length; j++) for (let i = 0; i < n; i++) { const a = i / n * TAU, c = (i + 1) / n * TAU, Q = (g, p) => [Math.cos(g) * p[0], Math.sin(g) * p[0], p[1]], q = [Q(a, P[j - 1]), Q(c, P[j - 1]), Q(c, P[j]), Q(a, P[j])], k = Array.isArray(col[0]) || typeof col[0] === 'number' && col.length > 3 ? col[j - 1] : col; if (P[j - 1][0] > 0.001) b.tri(q[0], q[1], q[2], k, mat || 0, 0); if (P[j][0] > 0.001) b.tri(q[0], q[2], q[3], k, mat || 0, 0); } }
 
-    columns.addEventListener('mousedown', function (event) { mouse = event.button === 0; });
-    columns.addEventListener('mousemove', function (event) { preview(view.columnAt(event.clientX)); });
-    columns.addEventListener('mouseleave', function () { mouse = false; preview(-1); });
-    columns.addEventListener('mouseup', function (event) {
-      if (!mouse) return;
-      mouse = false; lastPointer = Date.now();
-      release(event.clientX, event.clientY);
-    });
-    // Keyboard and screen readers: a click without a touch or mouse release.
-    columns.addEventListener('click', function (event) {
-      if (Date.now() - lastPointer < 500) return;
-      var col = event.target.getAttribute('data-col');
-      if (col !== null) session.play(Number(col));
-    });
-    columns.addEventListener('keydown', function (event) {
-      var key = event.keyCode, now = Number(event.target.getAttribute('data-col')), last = columns.children.length - 1;
-      if (event.repeat && (key === 13 || key === 32)) { event.preventDefault(); return; }
-      var goal = {37: now - 1, 39: now + 1, 36: 0, 35: last}[key];
-      if (goal === undefined) return;
-      event.preventDefault();
-      goal = Math.max(0, Math.min(last, goal));
-      columns.children[now].tabIndex = -1;
-      columns.children[goal].tabIndex = 0;
-      columns.children[goal].focus();
-      preview(goal);
-    });
-  }
+/* ==================== SCREEN HELPERS ==================== */
+const Settings = {}; const CHOICES = {};
+const Store = {K: '', get(k) { try { return JSON.parse(localStorage.getItem(this.K + k)); } catch (e) { return null; } }, set(k, v) { try { if (v === null) localStorage.removeItem(this.K + k); else localStorage.setItem(this.K + k, JSON.stringify(v)); } catch (e) { /* storage is optional */ } },
+  load() { const o = this.get('settings') || {}; for (const k in Settings) if (CHOICES[k] ? CHOICES[k].includes(o[k]) : typeof o[k] === typeof Settings[k]) Settings[k] = o[k]; } };
+const ICON = {x: 'M6 6l12 12M18 6L6 18', menu: 'M4 7h16M4 12h16M4 17h16', back: 'M15 5l-7 7 7 7', hint: 'M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-1 1-1 2-1 3H9c0-1 0-2-1-3z', again: 'M19 12a7 7 0 1 1-2-5M19 3v5h-5', help: 'M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2M12 18v.1', gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M18.400 5.600l-2.100 2.100M7.700 16.300l-2.100 2.100'};
+const Kit = {
+  TEXT: {}, t(k, v) { let s = this.TEXT[Settings.lang][k]; if (s === undefined) s = k; if (v) for (const n in v) s = s.split('{' + n + '}').join(v[n]); return s; },
+  svg: (d, s) => `<svg viewBox="0 0 24 24" width="${s || 24}" height="${s || 24}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`,
+  screen(n) { document.body.dataset.screen = n; for (const k of ['title', 'setup', 'game']) $('#' + k).hidden = k !== n; this.modal(null); $('#toast').innerHTML = ''; },
+  modal(h, cls) { const m = $('#modal'); if (!h) { m.hidden = true; m.innerHTML = ''; return; } m.className = cls || ''; m.innerHTML = `<div class="card" role="dialog" aria-modal="true">${h}</div>`; m.hidden = false; const f = m.querySelector('.go') || m.querySelector('button'); if (f) f.focus({preventScroll: true}); },
+  head(t) { return `<header><h2>${t}</h2><button class="ic" data-do="mclose" aria-label="${this.t('close')}">${this.svg(ICON.x)}</button></header>`; },
+  toast(h, c, ms) { const d = document.createElement('p'); d.innerHTML = h; d.className = c || ''; $('#toast').replaceChildren(d); clearTimeout(this.tt); this.tt = setTimeout(() => d.remove(), ms || 1700); },
+  seg(k, lab) { return `<h3>${this.t(k)}</h3><div class="seg" role="group">${CHOICES[k].map(v => `<button data-opt="${k}" data-v="${v}" aria-pressed="${Settings[k] === v}">${lab && lab[v] || this.t(v)}</button>`).join('')}</div>`; }, chk(k, n) { return `<label class="chk"><input type="checkbox" data-chk="${k}" ${Settings[k] ? 'checked' : ''}><span>${this.t(k)}${n ? `<small>${this.t(n)}</small>` : ''}</span></label>`; },
+  help(L) { this.modal(this.head(this.t('help')) + `<div class="body help">${L.map(q => `<h3>${q[0]}</h3><p>${q[1]}</p>`).join('')}</div><footer><button class="go" data-do="mclose">${this.t('ok')}</button></footer>`, 'wide'); },
+  hub() { return /\/games\//.test(location.pathname) ? `<a class="pill" href="../index.html">${this.t('hub')}</a>` : ''; }
+};
+const wait = ms => new Promise(r => setTimeout(r, Settings.calm ? ms * 0.7 : ms));
+const Loop = {
+  auto: 1, last: 0, n: 0, slow: 0, app: null,
+  size() { const c = $('#world'), w = innerWidth, h = innerHeight, q = {low: 1, medium: 2, high: 3}[Settings.gfx], s = Math.min(devicePixelRatio || 1, q) * this.auto, W = Math.round(w * s), HH = Math.round(h * s); document.body.dataset.mode = h > w ? 'tall' : h < 560 ? 'side' : 'wide'; if (c.width !== W || c.height !== HH) { c.width = W; c.height = HH; this.dirty = true; } Cam.W = w; Cam.H = h; },
+  frame(now) { requestAnimationFrame(q => Loop.frame(q)); if (document.hidden) { this.last = now; return; } const raw = (now - this.last) / 1000 || 0.016, dt = Math.min(0.05, raw); this.last = now; this.n++; if (raw > 0.036 && raw < 0.5) this.slow++; if (this.n % 80 === 0) { if (this.slow > 45 && this.auto > 0.5) { this.auto = Math.max(0.5, this.auto * 0.82); this.app.layout(true); } this.slow = 0; } Stage.update(dt); Cam.update(dt); this.app.update(dt); if (!this.app.moving() && this.n % 3 && !this.dirty) return; this.dirty = false; this.draw(); },
+  draw() { const c = $('#world'), e = this.app.env(); GL.render(this.app.items(), {eye: Cam.eye, at: Cam.at, fov: Cam.fov}, Object.assign({t: Stage.t, night: 0, focus: [0, 0, 0], span: 24, fog: 190}, e), c.width, c.height, false); },
+  start(app, icon) {
+    this.app = app; Store.load(); Sfx.on = Settings.sound; GL.quality = Settings.gfx; document.documentElement.lang = Settings.lang; if (/\/games\//.test(location.pathname)) { const l = document.createElement('link'); l.rel = 'apple-touch-icon'; l.href = '../assets/' + icon; document.head.append(l); } const c = $('#world'); $('#load p').textContent = Kit.t('load'); GL.init(c); GL.canvas = c; if (!GL.ok) { if (app.noGL) return app.noGL(); $('#load p').textContent = Kit.t('nogl'); return; }
+    document.addEventListener('touchstart', () => {}, {passive: true}); document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('dblclick', e => e.preventDefault()); c.addEventListener('contextmenu', e => e.preventDefault());
+    document.addEventListener('pointerdown', e => { Sfx.unlock(); const b = e.target.closest('button,a.pill'); if (!b || b.disabled) return; b.classList.add('press'); const off = () => { setTimeout(() => b.classList.remove('press'), 120); removeEventListener('pointerup', off); removeEventListener('pointercancel', off); }; addEventListener('pointerup', off); addEventListener('pointercancel', off); });
+    document.addEventListener('click', e => { const m = $('#modal'); if (e.target === m && !m.classList.contains('stay')) return Kit.modal(null); const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset; if (d.do) { Sfx.play('tap'); if (d.do === 'mclose') Kit.modal(null); else app.act[d.do](b); } else if (d.opt) { Sfx.play('tap'); Settings[d.opt] = d.v; this.apply(); app.act.settings(); } });
+    document.addEventListener('change', e => { const k = e.target.dataset.chk; if (k) { Settings[k] = e.target.checked; this.apply(); } }); addEventListener('keydown', e => { if (e.key === 'Escape') { const m = $('#modal'); if (!m.hidden) { if (!m.classList.contains('stay')) Kit.modal(null); } else if (document.body.dataset.screen === 'game') app.act.menu(); else if (document.body.dataset.screen === 'setup') app.act.title(); } else if ($('#modal').hidden && app.key) app.key(e); });
+    const L = app.build(), step = i => { if (i < L.length) { L[i](); $('#load i').style.width = (i + 1) / L.length * 100 + '%'; setTimeout(step, 0, i + 1); return; } $('#load').hidden = true; this.size(); app.title(); app.layout(true); requestAnimationFrame(q => this.frame(q)); }; setTimeout(step, 30, 0); let rt; const re = () => { app.layout(true); clearTimeout(rt); rt = setTimeout(() => app.layout(true), 280); }; addEventListener('resize', re); addEventListener('orientationchange', re);
+  },
+  apply() { Store.set('settings', Settings); Sfx.on = Settings.sound; GL.quality = Settings.gfx; document.documentElement.lang = Settings.lang; document.body.classList.toggle('calm', Settings.calm); this.app.apply(); this.app.layout(true); }
+};
+</script>
+<script id="ui">
+/* ==================== TEXT ==================== */
+Kit.TEXT = {
+  de: {title: 'Vier gewinnt', sub: 'Wer hat zuerst vier in einer Reihe?', solo: 'Alleine spielen', duo: 'Zu zweit spielen', help: 'So geht das Spiel', settings: 'Einstellungen', hub: 'Zum GameHub', close: 'Schließen', ok: 'Los!', start: 'Los geht’s!', back: 'Zurück', menu: 'Menü', hint: 'Tipp', again: 'Noch einmal', resume: 'Weiterspielen', restart: 'Neu starten', main: 'Hauptmenü', load: 'Die Steine werden sortiert …', level: 'Wie stark ist der Roboter?', size: 'Wie groß ist das Brett?', L0: 'Einfach', L1: 'Mittel', L2: 'Schwer', L3: 'Meister', N0: 'Zum Lernen', N1: 'Er passt manchmal nicht auf', N2: 'Er macht wenig Fehler', N3: 'Er denkt viele Züge voraus', S0: 'Klein', S1: 'Mittel', S2: 'Groß', first: 'Wer beginnt?', me: 'Ich', bot: 'Der Roboter', alt: 'Abwechselnd',
+    p1: 'Igel', p2: 'Katze', robot: 'Roboter', you: 'Du bist dran!', turn: '{n}, du bist dran!', think: 'Der Roboter überlegt …', win: 'Super gemacht!', winDuo: 'Hurra, {n}!', lose: 'Gut versucht!', draw: 'Unentschieden. Toll, ihr beide!', full: 'Diese Spalte ist voll.', h_win: 'Hier hast du vier!', h_block: 'Pass auf! Halte die Reihe auf.', h_build: 'Das ist ein guter Platz.', score: 'Siege', col: 'Spalte {n}',
+    lang: 'Sprache', look: 'Aussehen', classic: 'Klassisch', wood: 'Holz', candy: 'Bunt', gfx: 'Grafik', low: 'Niedrig', medium: 'Mittel', high: 'Hoch', sound: 'Ton', tips: 'Hilfe auf „Einfach“ von selbst zeigen', calm: 'Weniger Bewegung'},
+  en: {title: 'Four in a Row', sub: 'Who gets four in a row first?', solo: 'Play alone', duo: 'Play together', help: 'How to play', settings: 'Settings', hub: 'To the GameHub', close: 'Close', ok: 'Go!', start: 'Let’s go!', back: 'Back', menu: 'Menu', hint: 'Hint', again: 'Play again', resume: 'Keep playing', restart: 'Start again', main: 'Main menu', load: 'Sorting the stones …', level: 'How strong is the robot?', size: 'How big is the board?', L0: 'Easy', L1: 'Medium', L2: 'Hard', L3: 'Master', N0: 'For learning', N1: 'Sometimes it does not watch', N2: 'It makes few mistakes', N3: 'It thinks many moves ahead', S0: 'Small', S1: 'Medium', S2: 'Large', first: 'Who starts?', me: 'Me', bot: 'The robot', alt: 'Take turns',
+    p1: 'Hedgehog', p2: 'Cat', robot: 'Robot', you: 'Your turn!', turn: '{n}, your turn!', think: 'The robot is thinking …', win: 'Well done!', winDuo: 'Hooray, {n}!', lose: 'Great try!', draw: 'A draw. Great, both of you!', full: 'This column is full.', h_win: 'Here you get four!', h_block: 'Watch out! Stop this row.', h_build: 'This is a good place.', score: 'Wins', col: 'Column {n}',
+    lang: 'Language', look: 'Look', classic: 'Classic', wood: 'Wood', candy: 'Colorful', gfx: 'Graphics', low: 'Low', medium: 'Medium', high: 'High', sound: 'Sound', tips: 'Show help by itself on “Easy”', calm: 'Less motion'}
+};
+const HELP = {de: [['Ziel', 'Bring vier deiner Steine in eine Reihe: waagrecht, senkrecht oder schräg.'], ['Ziehen', 'Tipp auf eine Spalte. Der Stein fällt ganz nach unten. Du kannst den Finger auch über das Brett schieben und dann loslassen.'], ['Aufpassen', 'Schau, ob der andere schon drei in einer Reihe hat. Dann leg deinen Stein davor!'], ['Tipp', 'Die Glühbirne zeigt dir einen guten Platz.']], en: [['Goal', 'Get four of your stones in a row: across, up or diagonal.'], ['Playing', 'Tap a column. The stone falls to the bottom. You can also slide your finger over the board and then let go.'], ['Watch out', 'Look if the other player already has three in a row. Then put your stone in the way!'], ['Hint', 'The light bulb shows you a good place.']]};
+Object.assign(Settings, {lang: /^de/i.test(navigator.language || '') ? 'de' : 'en', look: 'classic', gfx: 'medium', first: 'alt', sound: true, tips: true, calm: !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)});
+Object.assign(CHOICES, {lang: ['de', 'en'], look: ['classic', 'wood', 'candy'], gfx: ['low', 'medium', 'high'], first: ['alt', 'me', 'bot']}); Store.K = 'gamehub-four3d-';
+const LOOK = {classic: {board: 0x2456d6, rim: 0x4b7bf0, foot: 0x1c44ad, c: ['#e2352b', '#ffcb1f'], m: 0}, wood: {board: 0xc08a50, rim: 0xe0b57c, foot: 0x9c6a38, c: ['#f07a2a', '#3f7fc4'], m: 0}, candy: {board: 0x2fae8f, rim: 0x86e0c6, foot: 0x1f8a70, c: ['#ff5d9e', '#7a4fe0'], m: 0}};
 
-  /* ===== Start ===== */
-  function fitBoards() {
-    if (!$('play').hidden && view) view.fit();
-    if (!$('tutorial').hidden && tutorial.view) tutorial.view.fit();
+/* ==================== WORLD ==================== */
+const D = 2;                                       // size of one cell
+const World = {
+  stones: [], hover: null, ghost: null, win: null, mood: [0, 0], happy: [0, 0], drawer: 0, size: null,
+  x: c => (c - (App.g.b.cols - 1) / 2) * D, y: r => 1.75 + r * D,
+  models() {
+    const M = Stage.m, star = (b, z, r, n, q) => { for (let i = 0; i < n * 2; i++) { const a = H + i / (n * 2) * TAU, c = H + (i + 1) / (n * 2) * TAU, u = i % 2 ? r * q : r, v = i % 2 ? r : r * q, A = [Math.cos(a) * u, Math.sin(a) * u], B = [Math.cos(c) * v, Math.sin(c) * v]; b.tri([0, 0, z + 0.05], [A[0], A[1], z], [B[0], B[1], z], [1.25, 1.25, 1.25], 8, 0); b.quad([A[0], A[1], z - 0.09], [B[0], B[1], z - 0.09], [B[0], B[1], z], [A[0], A[1], z], [1.25, 1.25, 1.25], 8, 0); } };
+    M.stone = [0, 1].map(p => Stage.mk(b => { const P = [[0, 0.17], [0.6, 0.17], [0.64, 0.25], [0.84, 0.25], [0.9, 0.19], [0.9, -0.19], [0.84, -0.25], [0.64, -0.25], [0.6, -0.17], [0, -0.17]]; lathe(b, P, 30, [1, 1, 1], 8); if (p) star(b, 0.27, 0.5, 5, 0.46); else { star(b, 0.24, 0.54, 10, 0.68); lathe(b, [[0, 0.33], [0.24, 0.32], [0.29, 0.22]], 20, [1, 1, 1], 8); } }));
+    M.ring = Stage.mk(b => { for (const z of [0.56]) lathe(b, [[0.98, z], [0.86, z + 0.03], [0.8, z]], 30, 0xffffff, 6); }); M.ghost = Stage.mk(b => lathe(b, [[0.95, 0.55], [0.84, 0.58], [0.76, 0.55]], 30, 0x9bf2b0, 6)); M.mark = Stage.mk(b => { b.tri([0, -0.62, 0], [0.62, 0.1, 0], [-0.62, 0.1, 0], 0x4fe07a, 6, 0); b.box(0, 0.08, 0, 0.5, 0.62, 0.06, 0x4fe07a, 6); });
+    M.party = Stage.makeBurst(110, [0xff5d5d, 0xffd23a, 0x5fd06a, 0x5ab4ff, 0xd58aff], 6, 11, -8, 0.4, 2.5); M.puff = Stage.makeBurst(12, 0xffffff, 1.4, 1, -1, 0.3, 0.6);
+    // Players: a hedgehog, a robot and a cat
+    M.hog = Stage.mk(b => { const s = 0x6b472c, t = 0xc79a66; b.ball(0, 1.25, -0.1, 1.25, 14, s, 0, 1); for (let j = 0; j < 7; j++) for (let i = 0; i < 15; i++) { const l = -0.5 + j * 0.32, a = (i + j % 2 * 0.5) / 15 * TAU, d = [Math.cos(a) * Math.cos(l), Math.sin(l), Math.sin(a) * Math.cos(l)]; if (d[2] > 0.42 && l < 0.95) continue; const q = [d[0] * 1.2, 1.25 + d[1] * 1.2, -0.1 + d[2] * 1.2], e = [d[0] * 1.72, 1.32 + d[1] * 1.72, -0.2 + d[2] * 1.72], w = 0.2, u = [-Math.sin(a) * w, 0, Math.cos(a) * w]; for (const [m, n] of [[u, [0, w, 0]], [[0, w, 0], [-u[0], 0, -u[2]]], [[-u[0], 0, -u[2]], [0, -w, 0]], [[0, -w, 0], u]]) b.tri([q[0] + m[0], q[1] + m[1], q[2] + m[2]], [q[0] + n[0], q[1] + n[1], q[2] + n[2]], e, i % 2 ? t : 0x8a5f3c, 0, 0); }
+      b.ball(0, 1.15, 0.45, 0.88, 14, 0xf0cda0); b.ball(0, 1.05, 1.3, 0.34, 10, 0xf0cda0); b.ball(0, 1.16, 1.62, 0.16, 8, 0x2a1c14); for (const x of [-1, 1]) { b.ball(x * 0.34, 1.52, 1.13, 0.17, 9, 0xffffff); b.ball(x * 0.34, 1.52, 1.25, 0.1, 8, 0x2a1c14); b.ball(x * 0.8, 1.95, 0.5, 0.26, 8, 0xd9a874); b.ball(x * 0.5, 0.18, 0.75, 0.3, 8, 0xd9a874, 0, 0.7); b.ball(x * 0.52, 1.05, 1.13, 0.13, 7, 0xf29a8c); b.ball(x * 1, 0.9, 0.75, 0.22, 7, 0xd9a874); } });
+    M.robot = Stage.mk(b => { const g = 0xb9c6d3, d = 0x55677a; b.frustum(0, 0.35, 0, 1.5, 1.2, 1.1, 1.8, 1.3, g, 4); b.box(0, 0.75, 0.62, 0.9, 0.5, 0.08, d); for (let i = 0; i < 3; i++) b.ball(-0.27 + i * 0.27, 1, 0.69, 0.1, 8, [0xff5d5d, 0xffd23a, 0x5fd06a][i], 2); b.box(0, 1.55, 0, 0.5, 0.2, 0.5, d, 4); b.box(0, 1.72, 0, 2, 1.45, 1.5, g, 4); b.box(0, 1.9, 0.74, 1.66, 1.05, 0.06, 0x22303e); for (const x of [-1, 1]) { b.ball(x * 0.4, 2.5, 0.78, 0.2, 10, 0x7fe9ff, 6); b.cyl(x * 1.06, 2.3, 0, 0.24, 0.24, 0.28, 10, d, 4); b.box(x * 0.4, 0, 0.1, 0.5, 0.36, 0.9, d, 4); b.beam([x * 0.9, 1.35, 0], [x * 1.35, 0.75, 0.4], 0.13, d, 4); b.ball(x * 1.36, 0.7, 0.45, 0.24, 8, 0xff9d2e); } for (let i = 0; i < 6; i++) { const a = Math.PI + (i + 0.5) / 6 * Math.PI; b.box(Math.cos(a) * 0.36, 2.2 + Math.sin(a) * 0.14, 0.79, 0.12, 0.08, 0.05, 0x7fe9ff, 6); } b.cyl(0, 3.17, 0, 0.06, 0.06, 0.5, 6, d, 4); b.ball(0, 3.75, 0, 0.2, 10, 0xff5d5d, 6); });
+    M.cat = Stage.mk(b => { const c = 0xf0a04a, w = 0xfff3e0; b.ball(0, 1.05, -0.2, 1.05, 14, c, 0, 1.05); b.ball(0, 0.95, 0.25, 0.78, 12, w); b.ball(0, 2.3, 0.1, 0.98, 14, c, 0, 0.88); b.ball(0, 2.05, 0.82, 0.4, 10, w, 0, 0.75); b.ball(0, 2.22, 1.17, 0.11, 7, 0xe2607a); for (const x of [-1, 1]) { b.cyl(x * 0.6, 2.85, 0.05, 0.38, 0, 0.75, 4, c); b.cyl(x * 0.6, 2.9, 0.16, 0.22, 0, 0.5, 4, 0xf7b9b0); b.ball(x * 0.36, 2.5, 0.88, 0.19, 9, 0xffffff); b.ball(x * 0.36, 2.5, 1.01, 0.12, 8, 0x2a4a2a); b.ball(x * 0.45, 0.2, 0.7, 0.32, 8, w, 0, 0.7); for (const y of [0, 0.14]) b.beam([x * 0.3, 2.06 + y, 1.12], [x * 0.95, 1.98 + y * 2.2, 0.95], 0.018, 0x6b4a30); } b.path([[0.7, 0.4, -0.9], [1.4, 0.5, -1.1], [1.8, 1.2, -1.1], [1.6, 1.9, -1]], 0.16, 0xd9832c); for (let i = 0; i < 3; i++) b.box(-0.3 + i * 0.3, 3.05, 0.2, 0.12, 0.12, 0.5, 0xd9832c); });
+    M.dot = Stage.mk(b => b.ball(0, 0, 0, 0.2, 8, 0xffffff, 6)); M.scene = Stage.mk(b => { Stage.garden(b, 62, 30); this.props(b); }, 8);
+  },
+  props(b) {
+    const cup = (x, z, c) => { b.cyl(x, 0, z, 0.8, 1, 2.2, 16, 0xd8f0f4, 4, true); b.disc(x, 1.7, z, 0.93, 16, c); b.beam([x, 0.5, z], [x + 0.7, 3.4, z - 0.4], 0.09, 0xff6b6b); }; cup(-21, 4, 0xf7c93a); cup(21.5, -5, 0xf0885a); b.cyl(-22, 0, -7, 2.6, 3, 0.35, 22, 0xffffff); for (let i = 0; i < 6; i++) { const a = i * 1.05; b.cyl(-22 + Math.cos(a) * 1.5, 0.35 + (i % 2) * 0.3, -7 + Math.sin(a) * 1.5, 0.85, 0.75, 0.35, 12, 0xc98a4a); for (let k = 0; k < 4; k++) b.ball(-22 + Math.cos(a) * 1.5 + Math.cos(k * 1.7) * 0.4, 0.75 + (i % 2) * 0.3, -7 + Math.sin(a) * 1.5 + Math.sin(k * 1.7) * 0.4, 0.12, 5, 0x5a3220); }
+    b.cyl(23, 0, 6, 1.5, 1.9, 2.2, 14, 0xd9693f); for (let i = 0; i < 12; i++) { const a = i * 2.4, r = 0.4 + i % 3 * 0.5, X = 23 + Math.cos(a) * r, Z = 6 + Math.sin(a) * r, y = 3.6 + (i % 4) * 0.5; b.beam([23, 2, 6], [X, y, Z], 0.06, 0x4f8a45); b.ball(X, y, Z, 0.45, 7, [0xff6b8a, 0xffd23a, 0xffffff][i % 3], 5, 0.7); b.ball(X, y + 0.2, Z, 0.18, 6, 0xf0a02c); }
+  },
+  // The standing board has real holes: two plates with a gap for the stones.
+  board() {
+    const g = App.g, M = Stage.m, L = LOOK[Settings.look], C = g.b.cols, R = g.b.rows, k = [Settings.look, C, R].join(); if (this.key === k) return; this.key = k; const old = M.board, W = C * D, y0 = this.y(0) - 1, top = y0 + R * D, N = 24, r = 0.8;
+    M.board = Stage.mk(b => {
+      for (let c = 0; c < C; c++) for (let q = 0; q < R; q++) { const cx = this.x(c), cy = this.y(q), col = Settings.look === 'wood' ? shade(L.board, 0.96 + ((c * 3 + q * 5) % 4) * 0.025) : L.board, sq = a => { const x = Math.cos(a), y = Math.sin(a), m = 1 / Math.max(Math.abs(x), Math.abs(y)); return [cx + x * m, cy + y * m]; };
+        for (let i = 0; i < N; i++) { const a = (i + 0.5) / N * TAU - Math.PI / N, e = a + TAU / N, A = sq(a), B = sq(e), P = [cx + Math.cos(a) * r, cy + Math.sin(a) * r], Q = [cx + Math.cos(e) * r, cy + Math.sin(e) * r]; for (const s of [1, -1]) { const f = s * 0.5, i0 = s * 0.33; if (s > 0) { b.quad([P[0], P[1], f], [A[0], A[1], f], [B[0], B[1], f], [Q[0], Q[1], f], col, L.m, 0); } else b.quad([Q[0], Q[1], f], [B[0], B[1], f], [A[0], A[1], f], [P[0], P[1], f], col, L.m, 0); b.quad([P[0], P[1], i0], [P[0], P[1], f], [Q[0], Q[1], f], [Q[0], Q[1], i0], shade(L.board, 0.72), L.m, 0); }
+          const u = [cx + Math.cos(a) * 0.92, cy + Math.sin(a) * 0.92], v = [cx + Math.cos(e) * 0.92, cy + Math.sin(e) * 0.92]; b.quad([P[0], P[1], 0.56], [u[0], u[1], 0.51], [v[0], v[1], 0.51], [Q[0], Q[1], 0.56], L.rim, L.m, 0); b.quad([P[0], P[1], 0.5], [P[0], P[1], 0.56], [Q[0], Q[1], 0.56], [Q[0], Q[1], 0.5], L.board, L.m, 0); } }
+      for (let c = 1; c < C; c++) b.box(-W / 2 + c * D, y0, 0, 0.1, R * D, 0.66, L.foot, L.m); for (const s of [-1, 1]) { const x = s * (W / 2 + 0.3); b.box(x, 0, 0, 0.6, top + 0.25, 1.3, L.foot, L.m); b.ball(x, top + 0.45, 0, 0.42, 10, L.rim); b.frustum(x, 0, 0, 1, 0.55, 5.4, 0.7, 4.4, L.foot, L.m); }
+      for (const s of [-1, 1]) b.box(0, y0 - 0.1, s * 0.5, W, 0.1, 0.16, L.foot, L.m); for (const s of [-1, 1]) b.box(0, top, s * 0.44, W, 0.12, 0.16, L.rim, L.m);
+    }); if (old) GL.free(old); GL.free(M.bar); M.bar = Stage.mk(b => { b.box(0, y0 - 0.4, 0, W, 0.3, 1.1, L.rim, L.m); for (const s of [-1, 1]) b.ball(s * (W / 2 + 0.95), y0 - 0.25, 0, 0.36, 8, L.rim); });
+  },
+  place(tall) { const C = App.g.b.cols, x = C + 3.1; return tall ? [[-C * 0.48 - 0.4, 0, 10, 0.4], [C * 0.48 + 0.4, 0, 10, -0.4]] : [[-x, 0, 1.2, 0.55], [x, 0, 1.2, -0.55]]; },
+  drop(i, p) { const g = App.g, c = i % g.b.cols, r = Math.floor(i / g.b.cols), s = {p, x: this.x(c), y: this.y(g.b.rows) + 0.35, z: 0, i, rz: 0}; this.stones.push(s); const y1 = this.y(r), h = s.y - y1, d = 0.16 + Math.sqrt(h) * 0.125, y0 = s.y; return Stage.tween(d, k => { s.y = y0 - h * k * k; s.rz = k * h * 0.12; }).then(() => { Sfx.play('clack', 1); s.y = y1; return Stage.tween(0.2, k => { s.y = y1 + Math.sin(k * Math.PI) * Math.min(0.45, h * 0.045); }); }).then(() => { s.y = y1; Sfx.play('clack', 0.35); }); },
+  // The bar at the bottom opens and all stones fall out.
+  async clear() { if (!this.stones.length) return; this.win = null; await Stage.tween(0.25, k => { this.drawer = k; }); Sfx.play('clear'); const S = this.stones; S.forEach(s => { s.v = 0; s.vx = (Math.random() - 0.5) * 3; s.vz = 3 + Math.random() * 5; }); await Stage.tween(1.15, () => { const dt = 1 / 60; for (const s of S) { s.v -= 46 * dt; s.y += s.v * dt; if (s.y < 0.9) { s.x += s.vx * dt; s.z += s.vz * dt; s.rz -= s.vx * dt; if (s.y < 0.95 && s.z < 13) { s.y = 0.95; s.v = Math.abs(s.v) * 0.25; } } } }); this.stones = []; await Stage.tween(0.2, k => { this.drawer = 1 - k; }); },
+  items() {
+    const M = Stage.m, g = App.g, t = Stage.t, L = [{m: M.scene}], T = LOOK[Settings.look].c.map(css2rgb); if (!g || !M.board) return L; L.push({m: M.board}, {m: M.bar, M: M4.trs(this.drawer * (g.b.cols * D + 2), 0, 0)}); for (const s of this.stones) { const w = this.win && this.win.includes(s.i), z = w ? s.z + 0.12 + Math.sin(t * 5) * 0.08 : s.z; L.push({m: M.stone[s.p - 1], M: M4.trs(s.x, s.y, z, 0, 0, s.rz || 0), tint: this.win && !w ? T[s.p - 1].map(v => v * 0.55) : T[s.p - 1]}); if (w) L.push({m: M.ring, M: M4.trs(s.x, s.y, 0.05 + Math.sin(t * 5) * 0.06, 0, 0, 0, 1.03 + Math.sin(t * 5) * 0.04)}); }
+    if (this.hover !== null && g.busy === 0) { const x = this.x(this.hover); L.push({m: M.stone[g.p - 1], M: M4.trs(x, this.y(g.b.rows) + 0.35 + Math.sin(t * 4) * 0.1, 0, 0, 0, 0), tint: T[g.p - 1]}); } if (this.ghost) { const G = this.ghost, c = G.i % g.b.cols, r = Math.floor(G.i / g.b.cols); L.push({m: M.ghost, M: M4.trs(this.x(c), this.y(r), 0.02, 0, 0, 0, 1 + Math.sin(t * 5) * 0.05)}, {m: M.mark, M: M4.trs(this.x(c), this.y(g.b.rows) + 0.9 + Math.sin(t * 5) * 0.2, 0.7)}); for (const i of G.line) L.push({m: M.ghost, M: M4.trs(this.x(i % g.b.cols), this.y(Math.floor(i / g.b.cols)), 0.04)}); }
+    const P = this.place(document.body.dataset.mode === 'tall'), who = [M.hog, g.solo ? M.robot : M.cat]; who.forEach((m, i) => { const q = P[i], act = !g.over && g.p === i + 1, j = this.happy[i] ? Math.abs(Math.sin(t * 6 + i)) * 1.3 : act ? Math.abs(Math.sin(t * 3.2)) * 0.28 : 0, s = document.body.dataset.mode === 'tall' ? 1.05 : 1.15; L.push({m, M: M4.trs(q[0], j, q[2], q[3] + (this.happy[i] ? Math.sin(t * 3) * 0.7 : act ? Math.sin(t * 1.6) * 0.12 : 0), 0, act ? Math.sin(t * 3.2) * 0.04 : 0, s)}); if (i && g.busy === 2) for (let k = 0; k < 3; k++) L.push({m: M.dot, M: M4.trs(q[0] - 0.6 + k * 0.6, 5.4 + Math.sin(t * 6 - k) * 0.2, q[2])}); }); for (const f of Stage.fx) L.push(f); return L;
   }
-  each('[data-icon]', function (node) { node.insertAdjacentHTML('afterbegin', ICONS[node.getAttribute('data-icon')]); });
-  $('home').insertAdjacentHTML('beforeend', '<span class="plain">' + ICONS.home + '</span>');
-  each('.level', function (button) {
-    var name = button.getAttribute('data-level');
-    button.querySelector('.stars').innerHTML = repeat(LEVELS[name].stars, function () { return LEVEL_STAR; });
-    button.addEventListener('click', function () { chooseLevel(name); });
-  });
-  $('solo').addEventListener('click', function () { chooseMode(true); });
-  $('duo').addEventListener('click', function () { chooseMode(false); });
-  $('help').addEventListener('click', function () { openTutorial(openMenu); });
-  $('skip').addEventListener('click', function () { tutorial.next(); });
-  $('lang').addEventListener('click', function () { lang = lang === 'de' ? 'en' : 'de'; save('lang', lang); applyLanguage(); });
-  $('style').addEventListener('click', function () { chooseLook(look === 'classic' ? 'wood' : 'classic'); save('look', look); });
-  $('back').addEventListener('click', openMenu);
-  $('restart').addEventListener('click', startRound);
-  $('again').addEventListener('click', startRound);
-  $('hint').addEventListener('click', showHint);
-  // An old iOS home screen web app opens ordinary links in Safari; this keeps it inside the app.
-  $('home').addEventListener('click', function (event) {
-    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
-    event.preventDefault();
-    location.href = this.href;
-  });
-  document.addEventListener('touchmove', function (event) { event.preventDefault(); }, {passive: false});
-  document.addEventListener('contextmenu', function (event) { event.preventDefault(); });
-  document.addEventListener('keydown', function () { document.body.classList.add('keyboard'); });
-  ['touchstart', 'mousedown'].forEach(function (name) {
-    document.addEventListener(name, function () { document.body.classList.remove('keyboard'); }, true);
-  });
-  window.addEventListener('resize', fitBoards);
-  window.addEventListener('orientationchange', function () { setTimeout(fitBoards, 300); });
-  // Leaving cancels a pending computer move; the browser can restore the page later.
-  window.addEventListener('pagehide', function () { clearTimeout(hintTimer); if (session) session.pause(); });
-  window.addEventListener('pageshow', function (event) { if (event.persisted && session) session.resume(); });
-  applyLanguage();
-  chooseLook(saved.look === 'classic' ? 'classic' : 'wood');
-  chooseLevel('easy');
-}(FourInARow));
+};
+
+/* ==================== GAME ==================== */
+const App = {
+  g: null, run: 0, wins: [0, 0], starts: 0, draft: {level: 0, size: 2, solo: true},
+  build() { const L = [() => { const o = Store.get('draft'); if (o) Object.assign(this.draft, {level: clamp(o.level | 0, 0, 3), size: clamp(o.size | 0, 0, 2)}); const v1 = !Store.get('settings') && (() => { try { return JSON.parse(localStorage.getItem('gamehub-four-v1')); } catch (e) { return null; } })(); if (v1) { if (v1.lang === 'de' || v1.lang === 'en') Settings.lang = v1.lang; if (v1.look === 'wood') Settings.look = 'wood'; } document.body.classList.toggle('calm', Settings.calm); }, () => World.models(), () => { this.g = this.blank(2, true); World.board(); }]; return L; },
+  blank: (size, solo, level) => ({b: Four.make(...SIZE[size]), p: 1, solo, level: level || 0, busy: 1, over: false, rnd: makeRng(Date.now())}),
+  noGL() { location.replace('fourInARow-classic.html'); },
+  title() {
+    this.stop(); Kit.screen('title'); const g = this.g = this.blank(2, true); World.board(); World.stones = []; World.win = World.ghost = World.hover = null; World.happy = [0, 0]; g.over = true; [3, 3, 2, 4, 4, 2, 5, 1, 3, 4].forEach((c, k) => { const p = k % 2 + 1, i = Four.drop(g.b, c, p); World.stones.push({p, i, x: World.x(c), y: World.y(Math.floor(i / 7)), z: 0}); });
+    $('#title').innerHTML = `<div class="brand"><h1>${Kit.t('title').replace(' ', '<br>')}</h1><p>${Kit.t('sub')}</p></div><nav><button class="go" data-do="solo">${Kit.t('solo')}</button><button data-do="duo">${Kit.t('duo')}</button><div class="row"><button data-do="help">${Kit.t('help')}</button><button data-do="settings">${Kit.t('settings')}</button></div>${Kit.hub()}</nav>`; this.layout();
+  },
+  setup() { const d = this.draft, n = d.solo ? [0, 1, 2, 3] : [0, 1, 2], K = d.solo ? 'level' : 'size'; if (document.body.dataset.screen !== 'setup') Kit.screen('setup'); $('#setup').innerHTML = `<div class="card"><header><h2>${Kit.t(d.solo ? 'solo' : 'duo')}</h2><button class="ic" data-do="title" aria-label="${Kit.t('back')}">${Kit.svg(ICON.x)}</button></header><h3>${Kit.t(K)}</h3><div class="lv n${n.length}">${n.map(i => `<button data-do="pick" data-i="${i}" aria-pressed="${d[K] === i}"><i>${'★'.repeat(i + 1)}</i><b>${Kit.t((d.solo ? 'L' : 'S') + i)}</b><small>${d.solo ? Kit.t('N' + i) : SIZE[i].join(' × ')}</small></button>`).join('')}</div>${d.solo ? Kit.seg('first') : ''}<footer><button class="go" data-do="start">${Kit.t('start')}</button></footer></div>`; },
+  stop() { this.run++; Stage.stop(); clearTimeout(this.tip); World.drawer = 0; },
+  async start(keep) { const d = this.draft, run = ++this.run; clearTimeout(this.tip); Store.set('draft', {level: d.level, size: d.size}); if (!keep) { this.wins = [0, 0]; this.starts = 0; } Kit.screen('game'); World.ghost = World.hover = null; World.happy = [0, 0]; if (keep) { await World.clear(); if (run !== this.run) return; } World.stones = []; World.win = null; const f = d.solo ? Settings.first : 'alt'; this.g = this.blank(d.solo ? d.level : d.size, d.solo, d.level); this.g.p = f === 'me' ? 1 : f === 'bot' ? 2 : this.starts % 2 + 1; this.starts++; World.board(); this.layout(!keep); this.next(); },
+  next() {
+    const g = this.g, run = this.run; clearTimeout(this.tip); World.ghost = null; if (g.solo && g.p === 2) { g.busy = 2; this.hud(); const t0 = Date.now(); setTimeout(() => { if (run !== this.run) return; const c = Mind.choose(g.b, 2, g.level, g.rnd); setTimeout(() => { if (run === this.run) this.play(c); }, Math.max(0, 750 + g.rnd() * 500 - (Date.now() - t0))); }, 220); return; } g.busy = 0; this.hud();
+    if (g.solo && g.level === 0 && Settings.tips) this.tip = setTimeout(() => { if (run === this.run && !g.busy) this.hint(); }, Four.wins(g.b, 1).length ? 3000 : 8000);
+  },
+  async play(c) {
+    const g = this.g, run = this.run; if (g.over || g.busy === 1) return; const i = Four.drop(g.b, c, g.p); if (i < 0) { Sfx.play('no'); Kit.toast(Kit.t('full')); return; } g.busy = 1; World.hover = null; World.ghost = null; clearTimeout(this.tip); this.hud(); await World.drop(i, g.p); if (run !== this.run) return; const w = Four.win(g.b, i);
+    if (w || Four.full(g.b)) { g.over = true; World.win = w; const lost = w && g.solo && g.p === 2; World.happy = w ? [g.p === 1 ? 1 : 0, g.p === 2 ? 1 : 0] : [1, 1]; if (w) this.wins[g.p - 1]++; this.hud(); if (w && !lost) { Sfx.play('win'); for (const x of [-8, 0, 8]) Stage.burst(Stage.m.party, x, 4, 2, 1.3); } else Sfx.play('lose'); await wait(2100); if (run !== this.run) return; const n = w ? this.name(g.p) : ''; Kit.modal(`<h2>${!w ? Kit.t('draw') : lost ? Kit.t('lose') : g.solo ? Kit.t('win') : Kit.t('winDuo', {n})}</h2><div class="score"><span>${Kit.t('p1')}</span><b>${this.wins[0]} : ${this.wins[1]}</b><span>${this.name(2)}</span></div><footer><button data-do="title">${Kit.t('main')}</button><button class="go" data-do="again">${Kit.t('again')}</button></footer>`, 'stay low'); return; }
+    g.p = 3 - g.p; this.next();
+  },
+  name(p) { return Kit.t(p === 1 ? 'p1' : this.g.solo ? 'robot' : 'p2'); },
+  hint() { const g = this.g; if (!g || g.busy || g.over) return; const h = Mind.hint(g.b, g.p); World.ghost = h; World.hover = null; Kit.toast(Kit.t('h_' + h.kind), 'fine', 2600); },
+  hud() {
+    const g = this.g, c = LOOK[Settings.look].c, on = i => !g.over && g.p === i; $('#top').innerHTML = `<button class="ic" data-do="menu" aria-label="${Kit.t('menu')}">${Kit.svg(ICON.menu)}</button><span class="who${on(1) ? ' on' : ''}"><i style="background:${c[0]}">☀</i><b>${this.name(1)}</b><em>${this.wins[0]}</em></span><span class="sp"></span><span class="who${on(2) ? ' on' : ''}"><i style="background:${c[1]}">★</i><b>${this.name(2)}</b><em>${this.wins[1]}</em></span><button class="ic" data-do="hint" aria-label="${Kit.t('hint')}" ${g.busy || g.over ? 'disabled' : ''}>${Kit.svg(ICON.hint)}</button>`;
+    $('#say').textContent = g.over ? '' : g.busy === 2 ? Kit.t('think') : g.busy ? '' : g.solo ? Kit.t('you') : Kit.t('turn', {n: this.name(g.p)}); $('#keys').innerHTML = g.busy || g.over ? '' : Array.from({length: g.b.cols}, (_, i) => `<button class="vh" data-do="col" data-i="${i}">${Kit.t('col', {n: i + 1})}</button>`).join('');
+  },
+  points(tall) { const g = this.g, C = g.b.cols, top = World.y(g.b.rows) + 1.5, P = []; for (const x of [-C - 0.7, C + 0.7]) for (const y of [0, top]) for (const z of [-0.6, 0.6]) P.push([x, y, z]); for (const q of World.place(tall)) for (const s of [-1.7, 1.7]) P.push([q[0] + s, 0, q[2] + 1.5], [q[0] + s, 4.2, q[2]]); return P; },
+  layout(now) {
+    Loop.size(); const g = this.g; if (!g) return; const tall = innerHeight > innerWidth, w = innerWidth, h = innerHeight, sc = document.body.dataset.screen; if (sc === 'title' || sc === 'setup' || sc === 'load') { const o = Cam.fit(this.points(tall), tall ? {x: 10, y: h * 0.24, w: w - 20, h: h * 0.36} : h < 560 ? {x: w * 0.27, y: 16, w: w - 330 - w * 0.27, h: h - 32} : {x: w * 0.4, y: 24, w: w * 0.58, h: h - 48}, -0.22, 0.17); if (sc !== 'setup') Cam.go(o, now); return; }
+    if (sc !== 'game') return; const m = $('#top').getBoundingClientRect(), s = $('#say').getBoundingClientRect(), y = Math.max(m.bottom, tall ? s.bottom : 0) + 8; Cam.go(Cam.fit(this.points(tall), {x: 12, y, w: w - 24, h: h - y - (tall ? 22 : 10)}, 0, tall ? 0.31 : 0.15), now);
+  },
+  colAt(x, y) { const p = Cam.plane(x, y, 2, 0.5), g = this.g; if (!p || p[1] < -1 || p[1] > World.y(g.b.rows) + 5) return -1; const c = Math.round(p[0] / D + (g.b.cols - 1) / 2); return c < 0 || c >= g.b.cols ? -1 : c; },
+  moving() { return Stage.busy() || document.body.dataset.screen !== 'game' || World.hover !== null || !!World.win || World.happy[0] + World.happy[1] > 0 || this.g.busy === 2; }, env() { return {span: 21, focus: [0, 3, 0]}; }, items: () => World.items(), update() { if (document.body.dataset.screen === 'title' && !Cam.g && !Settings.calm) { Cam.yaw += Math.cos(Stage.t * 0.3) * 0.0004; Cam.apply(); } },
+  apply() { World.board(); if (document.body.dataset.screen === 'title') { const m = $('#modal'), k = [m.innerHTML, m.className, m.hidden]; this.title(); if (!k[2]) { m.innerHTML = k[0]; m.className = k[1]; m.hidden = false; } } else if (document.body.dataset.screen === 'game') this.hud(); },
+  key(e) { const g = this.g; if (document.body.dataset.screen !== 'game' || !g || g.busy || g.over) return; if (/^[1-7]$/.test(e.key)) this.play(+e.key - 1); else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { World.hover = clamp((World.hover === null ? (g.b.cols - 1) / 2 | 0 : World.hover) + (e.key === 'ArrowLeft' ? -1 : 1), 0, g.b.cols - 1); } else if ((e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowDown') && World.hover !== null && !e.target.closest('button')) { e.preventDefault(); this.play(World.hover); } },
+  act: {
+    title: () => App.title(), solo() { App.draft.solo = true; App.setup(); }, duo() { App.draft.solo = false; App.setup(); }, pick(b) { App.draft[App.draft.solo ? 'level' : 'size'] = +b.dataset.i; App.setup(); }, start: () => App.start(false), again: () => App.start(true), hint: () => App.hint(), col: b => App.play(+b.dataset.i), help: () => Kit.help(HELP[Settings.lang]),
+    menu: () => Kit.modal(Kit.head(Kit.t('menu')) + `<div class="list"><button class="go" data-do="mclose">${Kit.t('resume')}</button><button data-do="again">${Kit.t('restart')}</button><button data-do="help">${Kit.t('help')}</button><button data-do="settings">${Kit.t('settings')}</button><button data-do="title">${Kit.t('main')}</button></div>`),
+    settings() { const s = $('#modal .body'), y = s ? s.scrollTop : 0; Kit.modal(Kit.head(Kit.t('settings')) + `<div class="body cols"><section>${Kit.seg('look')}${Kit.seg('lang', {de: 'Deutsch', en: 'English'})}${Kit.seg('gfx')}</section><section>${Kit.chk('sound')}${Kit.chk('tips')}${Kit.chk('calm')}</section></div><footer><button class="go" data-do="mclose">OK</button></footer>`, 'wide'); $('#modal .body').scrollTop = y; }
+  }
+};
+(() => { const c = $('#world'); let id = null; const ok = () => document.body.dataset.screen === 'game' && App.g && !App.g.busy && !App.g.over && $('#modal').hidden, show = e => { const q = App.colAt(e.clientX, e.clientY); World.hover = q >= 0 && Four.row(App.g.b, q) >= 0 ? q : null; if (World.hover !== null && World.ghost && World.ghost.c !== q) World.ghost = null; }; c.addEventListener('pointerdown', e => { if (!ok() || id !== null) return; id = e.pointerId; try { c.setPointerCapture(id); } catch (x) { /* optional */ } show(e); }); c.addEventListener('pointermove', e => { if (ok() && (e.pointerId === id || e.pointerType === 'mouse')) show(e); }); c.addEventListener('pointerup', e => { if (e.pointerId !== id) return; id = null; if (!ok()) return; const q = App.colAt(e.clientX, e.clientY); World.hover = null; if (q >= 0) App.play(q); }); c.addEventListener('pointercancel', () => { id = null; World.hover = null; }); c.addEventListener('pointerleave', () => { if (id === null) World.hover = null; }); })();
+Loop.start(App, 'fourInARow_icon.png');
 </script>
 </body>
 </html>
