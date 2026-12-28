@@ -44,6 +44,9 @@ button.press,button:active:not(:disabled),a.pill.press{transform:translateY(3px)
 .calm *{animation:none!important}
 .praise{color:var(--gold2)}.tutor .card{width:min(500px,100%)}.tutor .card h2.t2{color:#9a6a08}.tutor .card h2.t3,.tutor .card h2.t4{color:#a3302a}.tutor .tip{font-weight:600;color:#1c6b4f!important}.tutor .card p{text-align:center}.tutor ul{margin:8px 0 0;padding-left:20px}.tutor li{margin:3px 0}.duel{display:grid;grid-template-columns:1fr 1fr;gap:10px}.duel div{border:2px solid #d8cba6;border-radius:12px;padding:7px 11px;background:#fff}.duel div:last-child{border-color:#1c6b4f}.duel b{display:block;font-size:18px}.duel small,.duel span{font-size:13px;color:#4a566e}.sum{font-size:14px;background:#f0e6c8;border-radius:10px;padding:8px 12px;margin-top:8px}.tutor .card footer button{flex:1 1 auto}
 [data-mode=side] #modal.tutor{place-items:end center;padding-bottom:calc(6px + var(--b))}[data-mode=side] .tutor .card{padding:9px 14px}[data-mode=side] .tutor .card p{margin:2px 0}
+
+.mid{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;display:grid;gap:8px;justify-items:center;padding:12px 14px;border:2px solid var(--gold);border-radius:18px;background:rgba(12,26,51,.9);box-shadow:0 10px 30px rgba(0,0,0,.5);max-width:92vw}.mid strong{font:700 19px var(--serif);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mid>div{display:flex;gap:10px}#acts .mid button{width:auto;flex:none;min-width:0;padding:8px 14px;font-size:17px}
+[data-mode=tall] .mid,[data-mode=side] .mid{padding:4px;border-radius:15px;box-shadow:0 5px 16px rgba(0,0,0,.5)}[data-mode=tall] .mid strong,[data-mode=side] .mid strong{display:none}[data-mode=tall] .mid{top:calc(50% - 20px)}[data-mode=tall] #acts .mid button,[data-mode=side] #acts .mid button{min-height:44px;padding:3px 14px;font-size:16px}
 </style>
 </head>
 <body data-screen="load" data-mode="wide">
@@ -826,7 +829,9 @@ const UI = {
     const me = this.name(s.turn), mine = Game.human();
     if (!Game.busy) {
       if (s.phase === 'open') { b.push(`<button class="gold big" data-do="roll">${this.die(5)}<span>${this.t('open')}</span></button>`); if (s.crawford) msg = this.t('crawford'); }
-      else if (s.phase === 'roll' && mine) { msg = this.you(s.turn) ? this.t('turnY') : this.t('turn', {n: esc(me)}); if (Rules.canDouble(s)) b.push(`<button data-do="double"><span>${this.t('dbl')}<small>×${s.cube.v * 2}</small></span></button>`); b.push(`<button class="gold big" data-do="roll">${this.die(6)}<span>${this.t('roll')}</span></button>`); }
+      else if (s.phase === 'roll' && mine) { msg = this.you(s.turn) ? this.t('turnY') : this.t('turn', {n: esc(me)}); if (Rules.canDouble(s)) b.push(`<button data-do="double"><span>${this.t('dbl')}<small>×${s.cube.v * 2}</small></span></button>`); b.push(`<button class="gold big" data-do="roll">${this.die(6)}<span>${this.t('roll')}</span></button>`);
+        // Two players on one device: the next roll waits in the middle of the board, far from the button that ended the turn.
+        if (s.opts.mode === 'two') { const h = `<div class="mid"><strong>${esc(me)}</strong><div>${b.join('')}</div></div>`; b.length = 0; b.push(h); } }
       else if (s.phase === 'move' && mine) { const fin = Rules.done(s); b.push(`<button data-do="undo" ${s.moves.length ? '' : 'disabled'}>${this.svg(I.undo)}<span>${this.t('undo')}</span></button>`); b.push(`<button class="${fin ? 'gold ' : ''}big" data-do="done" ${fin ? '' : 'disabled'}>${this.svg(I.ok)}<span>${this.t('done')}</span></button>`); msg = Game.note || this.t(fin ? 'end' : Game.sel ? 'where' : s.pos[s.turn][25] ? 'bar' : 'pick'); }
     }
     if (!msg && !mine && s.phase !== 'open') msg = (Game.praise ? `<b class="praise">${Game.praise}</b> ` : '') + this.t('think', {n: esc(me)}); else if (!msg && Game.busy) msg = this.you(s.turn) ? this.t('turnY') : this.t('turn', {n: esc(me)});
@@ -894,7 +899,7 @@ const Game = {
   // Doubling decisions go through here, so that the tutor can speak first.
   cube(act) { const c = this.tutor() ? AI.cubeCheck(this.s, act) : null; if (c) UI.cubeAdvice(c, act); else this.act(act); },
   act(a) { if (a === 'roll') this.roll(); else if (a === 'double') this.double(); else this.answer(a === 'take'); },
-  async commit() { const s = this.s; if (!s || Rules.commit(s) < 0) return; this.hinted = this.seen = false; if (s.phase === 'match') this.record(); World.dice = []; this.note = ''; this.next(); },
+  async commit() { const s = this.s; if (!s || Rules.commit(s) < 0) return; this.hinted = this.seen = false; this.since = performance.now(); if (s.phase === 'match') this.record(); World.dice = []; this.note = ''; this.next(); },
   record() { const s = this.s; if (s.opts.mode !== 'cpu') return; if (s.tut && s.tut.n > 4) Store.set('tutor', (Store.get('tutor') || []).concat(Math.round((s.tut.n - s.tut.i - s.tut.e) / s.tut.n * 100)).slice(-20)); const st = Store.get('stats') || {}, q = st[s.opts.level] || [0, 0]; q[s.winner ? 1 : 0]++; st[s.opts.level] = q; Store.set('stats', st); },
   async double() { const s = this.s, run = this.run; if (!Rules.double(s)) return; this.busy = true; Sfx.play('cube'); const c = World.cube, a = [c.x, c.z]; await World.tween(0.7, k => { const q = smooth(k); c.x = lerp(a[0], 0, q); c.z = lerp(a[1], 0, q); c.y = 0.8 + Math.sin(q * Math.PI) * 5; c.r = q * TAU; }); if (run === this.run) this.next(); },
   async answer(take) {
@@ -945,7 +950,7 @@ const DO = {
   title: () => UI.title(), cpu: () => UI.setup('cpu'), two: () => UI.setup('two'), rules: () => UI.rules(), settings: () => UI.settings(), menu: () => UI.menu(), mclose: () => UI.modal(null),
   cont() { const s = Store.match(); if (s) Game.begin(s); else UI.title(); },
   start() { const d = UI.draft; Store.set('draft', d); const s = Rules.newMatch(d); s.opts.swap = d.swap; if (d.mode === 'cpu') s.names = ['', '']; Game.begin(s); }, again() { const o = Game.s; UI.draft = {mode: o.opts.mode, level: o.opts.level, len: o.opts.len, cube: o.opts.cube, swap: o.opts.swap || 0, names: o.names}; DO.start(); },
-  next() { const s = Game.s; Rules.newGame(s); Game.begin(s); }, roll() { if (!Game.busy) { if (Game.s.phase === 'roll') Game.cube('roll'); else Game.roll(); } }, double() { if (!Game.busy && Rules.canDouble(Game.s)) Game.cube('double'); }, take: () => Game.cube('take'), drop: () => Game.cube('drop'), cgo(b) { UI.modal(null); Game.act(b.dataset.act); },
+  next() { const s = Game.s; Rules.newGame(s); Game.begin(s); }, roll() { if (Game.s.opts.mode === 'two' && performance.now() - (Game.since || -999) < 450) return; if (!Game.busy) { if (Game.s.phase === 'roll') Game.cube('roll'); else Game.roll(); } }, double() { if (!Game.busy && Rules.canDouble(Game.s)) Game.cube('double'); }, take: () => Game.cube('take'), drop: () => Game.cube('drop'), cgo(b) { UI.modal(null); Game.act(b.dataset.act); },
   tkeep() { UI.modal(null); Game.commit(); }, tretry() { UI.modal(null); Game.back(); }, tshow() { const r = Game.rev; Game.back(); Game.hint(r.best); UI.explain(r); }, undo: () => Game.undo(), done() { if (!Game.busy) Game.end(); }, hint: () => Game.hint(),
   key(b) { const [from, to, die] = b.dataset.m.split(',').map(Number); if (!Game.busy) Game.play([{from, to, die}]); },
   giveup() { const s = Game.s, k = (s.pos[s.turn][0] ? 1 : 2) * s.cube.v; UI.modal(`<h2>${UI.t('giveup')}</h2><p>${UI.t('giveQ', {n: UI.pts(k)})}</p><footer><button data-do="mclose">${UI.t('resume')}</button><button class="gold" data-do="give">${UI.t('giveup')}</button></footer>`); },
@@ -959,7 +964,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => { const d = e.target.dataset; if (d.chk) { Settings[d.chk] = e.target.checked; apply(); } else if (d.cube !== undefined) UI.draft.cube = e.target.checked; });
 document.addEventListener('input', e => { const n = e.target.dataset.name; if (n !== undefined) UI.draft.names[+n] = e.target.value.trim().slice(0, 14); });
-addEventListener('keydown', e => { if (e.key === 'Escape') { const m = $('#modal'); if (!m.hidden) { if (!m.classList.contains('stay')) UI.modal(null); } else if (Game.s) { if (Game.sel) { Game.sel = null; Game.show(); UI.acts(); } else UI.menu(); } } else if (Game.s && $('#modal').hidden && !e.target.closest('button,input')) { if (e.key === ' ' || e.key === 'Enter') { const b = $('#acts .gold'); if (b) { e.preventDefault(); b.click(); } } else if (e.key === 'z' || e.key === 'Backspace') Game.undo(); } });
+addEventListener('keydown', e => { if (e.key === 'Escape') { const m = $('#modal'); if (!m.hidden) { if (!m.classList.contains('stay')) UI.modal(null); } else if (Game.s) { if (Game.sel) { Game.sel = null; Game.show(); UI.acts(); } else UI.menu(); } } else if (Game.s && $('#modal').hidden && !e.target.closest('button,input')) { if (e.key === ' ' || e.key === 'Enter') { const b = $('#acts .gold'); if (b && !e.repeat) { e.preventDefault(); b.click(); } } else if (e.key === 'z' || e.key === 'Backspace') Game.undo(); } });
 
 /* ==================== 16. LAYOUT AND MAIN LOOP ==================== */
 const layoutNow = {mode: '', yaw: 0};
